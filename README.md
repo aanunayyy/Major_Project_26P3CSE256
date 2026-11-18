@@ -225,3 +225,5 @@ For project evaluation, follow this structured walkthrough:
 * **Dataset**: Ministry of Agriculture and Farmers Welfare, Government of India (Agmarknet portal / Open Government Data Platform).
 * **Project**: B.Tech Major Project in Computer Science and Engineering.
 * **License**: Open Source for academic and non-commercial research use.
+#   M a j o r _ P r o j e c t _ 2 6 P 3 C S E 2 5 6  
+ 
