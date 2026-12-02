@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.crop import Crop
 from app.models.market import Market
 from app.models.price import PriceRecord
@@ -26,9 +27,9 @@ class MandiPriceForecastingService:
     with statistical uncertainty bounds.
     """
 
-    def __init__(self, db: Session, model_dir: str = "models"):
+    def __init__(self, db: Session, model_dir: Optional[str] = None):
         self.db = db
-        self.model_dir = Path(model_dir)
+        self.model_dir = Path(model_dir or settings.MODEL_DIR)
 
     def is_series_supported(self, crop: Crop, market: Market) -> Tuple[bool, Optional[Path], Optional[Path]]:
         """Checks if a persisted model artifact exists for given crop and market."""

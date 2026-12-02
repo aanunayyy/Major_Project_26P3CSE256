@@ -13,6 +13,7 @@ from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_sco
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.database.session import SessionLocal
 from app.models.crop import Crop
 from app.models.market import Market
@@ -50,9 +51,9 @@ class PriceModelTrainer:
     Enforces chronological splitting and benchmarks against naive baselines.
     """
 
-    def __init__(self, db: Session, model_dir: str = "models"):
+    def __init__(self, db: Session, model_dir: Optional[str] = None):
         self.db = db
-        self.model_dir = Path(model_dir)
+        self.model_dir = Path(model_dir or settings.MODEL_DIR)
         self.model_dir.mkdir(parents=True, exist_ok=True)
 
     def get_target_variety(self, crop_id: int, market_id: int, variety: Optional[str] = None) -> Optional[str]:

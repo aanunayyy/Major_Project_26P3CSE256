@@ -40,11 +40,12 @@ backend/.env
 Thumbs.db
 
 # ML models / artifacts / caches
-models/*.joblib
+# Pre-trained crop-mandi pipelines & raw baseline CSV are tracked for cloud deployments (Render)
 models/*.pkl
 models/*.onnx
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/agmarknet_daily_mandi_prices_2024.csv
 data/processed/*
 !data/processed/.gitkeep
 
@@ -52,3 +53,7 @@ data/processed/*
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Vercel CLI
+.vercel
+frontend/.vercel

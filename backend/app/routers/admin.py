@@ -76,7 +76,7 @@ def trigger_model_training(
             detail="Must specify either crop_id & market_id or crop_name & market_name.",
         )
 
-    trainer = PriceModelTrainer(db, model_dir="models")
+    trainer = PriceModelTrainer(db)
     try:
         return trainer.train_and_evaluate(
             crop_id=crop_id,
