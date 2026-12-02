@@ -84,8 +84,16 @@ class MandiPriceForecastingService:
                     f"Please run model training first via POST /api/admin/models/train."
                 )
 
-        # Load model and metadata
-        model = joblib.load(model_path)
+        # Load model and metadata (auto-retrain cleanly if binary artifact is incompatible across platforms)
+        try:
+            model = joblib.load(model_path)
+        except Exception as load_err:
+            logger.warning("Failed loading %s (%s); retraining series cleanly...", model_path.name, load_err)
+            from app.ml.trainer import PriceModelTrainer
+            trainer = PriceModelTrainer(self.db, model_dir=str(self.model_dir))
+            trainer.train_and_evaluate(crop_id, market_id, horizon_days=horizon_days)
+            model = joblib.load(model_path)
+
         with open(meta_path, "r", encoding="utf-8") as f:
             metadata = json.load(f)
 

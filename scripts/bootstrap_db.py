@@ -143,7 +143,7 @@ def bootstrap() -> None:
                 db.query(PriceRecord.crop_id, PriceRecord.market_id, Crop.name, Market.name)
                 .join(Crop, PriceRecord.crop_id == Crop.id)
                 .join(Market, PriceRecord.market_id == Market.id)
-                .group_by(PriceRecord.crop_id, PriceRecord.market_id)
+                .group_by(PriceRecord.crop_id, PriceRecord.market_id, Crop.name, Market.name)
                 .all()
             )
             trained = 0
