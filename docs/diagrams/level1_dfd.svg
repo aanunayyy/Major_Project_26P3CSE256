@@ -1,0 +1,385 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 1120" width="1720" height="1120" font-family="'Segoe UI', 'Inter', Arial, sans-serif">
+  <defs>
+    <!-- Crisp Arrowhead Markers -->
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#334155" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#047857" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1D4ED8" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#B45309" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#6D28D9" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#0F766E" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#BE123C" />
+    </marker>
+
+    <!-- Subtle Print-Friendly Drop Shadow -->
+    <filter id="card-shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Crisp Pure White Background -->
+  <rect x="0" y="0" width="1720" height="1120" fill="#FFFFFF" />
+
+  <!-- Outer Print Boundary Frame -->
+  <rect x="18" y="18" width="1684" height="1084" rx="12" fill="none" stroke="#E2E8F0" stroke-width="1.5" />
+
+  <!-- Header Block -->
+  <text x="48" y="56" font-size="23" font-weight="800" fill="#0F172A" letter-spacing="-0.3">
+    Level-1 Data Flow Diagram (DFD) — Smart Agri Market Intelligence Platform (KisanDrishti)
+  </text>
+  <text x="48" y="80" font-size="13.5" font-weight="500" fill="#475569">
+    FastAPI Routers &amp; Services Architecture • SQLite / SQLAlchemy 2.0 ORM (smart_agri.db) • Serialized Scikit-Learn Pipelines (*.joblib &amp; *_meta.json)
+  </text>
+  <line x1="48" y1="96" x2="1672" y2="96" stroke="#CBD5E1" stroke-width="1.2" />
+
+  <!-- Column Headers -->
+  <text x="150" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1.2">EXTERNAL ENTITY</text>
+  <text x="735" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1.2">CORE BACKEND PROCESSES (FASTAPI + SERVICES)</text>
+  <text x="1185" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1.2">MODEL ARTIFACTS</text>
+  <text x="1525" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1.2">RELATIONAL DATA STORE</text>
+
+  <!-- ===================================================================== -->
+  <!-- 1. EXTERNAL ENTITY: Farmer / User                                     -->
+  <!-- ===================================================================== -->
+  <g filter="url(#card-shadow)">
+    <rect x="46" y="138" width="208" height="842" rx="8" fill="#F1F5F9" stroke="#334155" stroke-width="2" />
+    <rect x="53" y="145" width="194" height="828" rx="5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1" />
+  </g>
+  <rect x="53" y="145" width="194" height="66" rx="5" fill="#E2E8F0" />
+  <text x="150" y="170" text-anchor="middle" font-size="17" font-weight="800" fill="#0F172A">Farmer / User</text>
+  <text x="150" y="188" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">External Entity • React 18 SPA</text>
+  <text x="150" y="203" text-anchor="middle" font-size="10" font-weight="500" fill="#475569">Bilingual (EN/HI) &amp; Web Speech API</text>
+
+  <!-- Aligned UI Port Cards inside External Entity matching Processes 1.0 - 4.0 -->
+  <rect x="66" y="232" width="168" height="104" rx="6" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.2" />
+  <text x="150" y="255" text-anchor="middle" font-size="12" font-weight="800" fill="#065F46">Market &amp; Voice UI</text>
+  <text x="150" y="274" text-anchor="middle" font-size="10.5" fill="#334155">Crop Prices, Trends,</text>
+  <text x="150" y="290" text-anchor="middle" font-size="10.5" fill="#334155">IP Location &amp; Voice Assistant</text>
+  <text x="150" y="314" text-anchor="middle" font-size="10" font-weight="600" fill="#047857">(Farmer &amp; Analyst Dashboards)</text>
+
+  <rect x="66" y="420" width="168" height="104" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2" />
+  <text x="150" y="445" text-anchor="middle" font-size="12" font-weight="800" fill="#1E40AF">Price Forecasts UI</text>
+  <text x="150" y="465" text-anchor="middle" font-size="10.5" fill="#334155">7 / 14 / 30-Day Outlook</text>
+  <text x="150" y="481" text-anchor="middle" font-size="10.5" fill="#334155">95% Confidence Bands &amp;</text>
+  <text x="150" y="497" text-anchor="middle" font-size="10.5" fill="#334155">ML Model Registry</text>
+
+  <rect x="66" y="616" width="168" height="104" rx="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.2" />
+  <text x="150" y="641" text-anchor="middle" font-size="12" font-weight="800" fill="#92400E">Market Insights UI</text>
+  <text x="150" y="661" text-anchor="middle" font-size="10.5" fill="#334155">30-Day Volatility Audit &amp;</text>
+  <text x="150" y="677" text-anchor="middle" font-size="10.5" fill="#334155">Unusual Price Movement</text>
+  <text x="150" y="693" text-anchor="middle" font-size="10.5" fill="#334155">(Spike / Drop Alerts)</text>
+
+  <rect x="66" y="814" width="168" height="110" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2" />
+  <text x="150" y="840" text-anchor="middle" font-size="12" font-weight="800" fill="#5B21B6">Mandi Comparison UI</text>
+  <text x="150" y="860" text-anchor="middle" font-size="10.5" fill="#334155">Freight Expense Calculator,</text>
+  <text x="150" y="876" text-anchor="middle" font-size="10.5" fill="#334155">Net Realization Breakdown &amp;</text>
+  <text x="150" y="892" text-anchor="middle" font-size="10.5" fill="#334155">Recommended Mandis Near You</text>
+
+  <!-- ===================================================================== -->
+  <!-- 2. INTER-PROCESS VERTICAL BUS (Drawn BEFORE horizontal arrow pills)   -->
+  <!-- ===================================================================== -->
+
+  <!-- 1.0 <-> 3.0 & 4.0 Voice Orchestration Left-Inner Rail (x=476 / x=462) -->
+  <path d="M 505 330 L 478 330 L 478 628 L 499 628" fill="none" stroke="#64748B" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-slate)" marker-start="url(#arrow-slate)" />
+  <path d="M 505 344 L 464 344 L 464 824 L 499 824" fill="none" stroke="#64748B" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-slate)" marker-start="url(#arrow-slate)" />
+
+  <!-- ===================================================================== -->
+  <!-- 3. CORE PROCESSES (x=505, width=460)                                  -->
+  <!-- ===================================================================== -->
+
+  <!-- PROCESS 1.0: Market Data & Voice Query Handler -->
+  <g filter="url(#card-shadow)">
+    <rect x="505" y="212" width="460" height="146" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2" />
+    <path d="M 505 224 Q 505 212 517 212 L 953 212 Q 965 212 965 224 L 965 246 L 505 246 Z" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+  </g>
+  <text x="522" y="234" font-size="14.5" font-weight="800" fill="#064E3B">1.0  Market Data &amp; Voice Query Handler</text>
+  <text x="522" y="266" font-size="11" font-weight="700" fill="#065F46">Routers:</text>
+  <text x="574" y="266" font-size="10" font-family="Consolas, monospace" fill="#1E293B">/api/crops, /api/markets, /api/prices, /api/prices/trends</text>
+  <text x="574" y="281" font-size="10" font-family="Consolas, monospace" fill="#1E293B">/api/insights/summary, /api/location/approximate, /api/assistant/query</text>
+  <text x="522" y="302" font-size="11" font-weight="700" fill="#065F46">Services:</text>
+  <text x="578" y="302" font-size="10.5" fill="#1E293B">AgriculturalVoiceAssistantService (EN/HI Intent &amp; Clarification),</text>
+  <text x="578" y="317" font-size="10.5" fill="#1E293B">price_service, crop_service, market_service, insight_service, location_service</text>
+  <text x="522" y="339" font-size="10" font-style="italic" fill="#047857">Admin CSV Ingestion: POST /api/admin/data/import → AgriculturalDataIngestionPipeline</text>
+
+  <!-- PROCESS 2.0: ML Price Forecasting Service -->
+  <g filter="url(#card-shadow)">
+    <rect x="505" y="406" width="460" height="146" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2" />
+    <path d="M 505 418 Q 505 406 517 406 L 953 406 Q 965 406 965 418 L 965 440 L 505 440 Z" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5" />
+  </g>
+  <text x="522" y="428" font-size="14.5" font-weight="800" fill="#1E3A8A">2.0  ML Price Forecasting Service</text>
+  <text x="522" y="460" font-size="11" font-weight="700" fill="#1E40AF">Routers:</text>
+  <text x="574" y="460" font-size="10" font-family="Consolas, monospace" fill="#1E293B">GET /api/forecasts, GET /api/models/metrics,</text>
+  <text x="574" y="474" font-size="10" font-family="Consolas, monospace" fill="#1E293B">POST /api/admin/models/train</text>
+  <text x="522" y="494" font-size="11" font-weight="700" fill="#1E40AF">Services:</text>
+  <text x="578" y="494" font-size="10.5" fill="#1E293B">MandiPriceForecastingService &amp; PriceModelTrainer</text>
+  <text x="522" y="512" font-size="10.2" fill="#334155">• Autoregressive lags (1,2,3,7,14d) + rolling stats (7d/14d) + calendar features</text>
+  <text x="522" y="527" font-size="10.2" fill="#334155">• HistGradientBoostingRegressor / RandomForest • 95% CI: ±1.96 · RMSE · √h · 0.45</text>
+  <text x="522" y="543" font-size="9.8" font-style="italic" fill="#1D4ED8">Chronological 80/20 holdout validation (MAE, RMSE, MAPE, R² vs. Naive Baseline)</text>
+
+  <!-- PROCESS 3.0: MAD Anomaly & CV Volatility Engine -->
+  <g filter="url(#card-shadow)">
+    <rect x="505" y="600" width="460" height="146" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="2" />
+    <path d="M 505 612 Q 505 600 517 600 L 953 600 Q 965 600 965 612 L 965 634 L 505 634 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5" />
+  </g>
+  <text x="522" y="622" font-size="14.5" font-weight="800" fill="#78350F">3.0  MAD Anomaly &amp; CV Volatility Engine</text>
+  <text x="522" y="654" font-size="11" font-weight="700" fill="#92400E">Routers:</text>
+  <text x="574" y="654" font-size="10" font-family="Consolas, monospace" fill="#1E293B">GET /api/insights/anomalies, GET /api/markets/risk</text>
+  <text x="522" y="674" font-size="11" font-weight="700" fill="#92400E">Services:</text>
+  <text x="578" y="674" font-size="10.5" fill="#1E293B">PriceAnomalyDetectionService &amp; MarketRiskAnalysisService</text>
+  <text x="522" y="693" font-size="10.2" fill="#334155">• 21-day Rolling Median Absolute Deviation: Modified Z = 0.6745 · (x - med) / MAD</text>
+  <text x="522" y="709" font-size="10.2" fill="#334155">• Flags Spike / Drop anomalies when |Z| ≥ 2.5 (or fallback % deviation)</text>
+  <text x="522" y="728" font-size="9.8" font-style="italic" fill="#B45309">30-day Coefficient of Variation (CV% = σ/μ × 100), 7d momentum &amp; Low/Mod/High tier</text>
+
+  <!-- PROCESS 4.0: Haversine Net-Return & Opportunity Scorer -->
+  <g filter="url(#card-shadow)">
+    <rect x="505" y="806" width="460" height="154" rx="12" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2" />
+    <path d="M 505 818 Q 505 806 517 806 L 953 806 Q 965 806 965 818 L 965 840 L 505 840 Z" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.5" />
+  </g>
+  <text x="522" y="828" font-size="14.5" font-weight="800" fill="#4C1D95">4.0  Haversine Net-Return &amp; Opportunity Scorer</text>
+  <text x="522" y="860" font-size="11" font-weight="700" fill="#5B21B6">Routers:</text>
+  <text x="574" y="860" font-size="10" font-family="Consolas, monospace" fill="#1E293B">GET /api/markets/compare, POST /api/markets/net-return,</text>
+  <text x="574" y="874" font-size="10" font-family="Consolas, monospace" fill="#1E293B">GET /api/markets/opportunities</text>
+  <text x="522" y="894" font-size="11" font-weight="700" fill="#5B21B6">Services:</text>
+  <text x="578" y="894" font-size="10.5" fill="#1E293B">MarketOpportunityScoringEngine, NetReturnService, TransportationCostService</text>
+  <text x="522" y="913" font-size="10.2" fill="#334155">• Road Distance = Haversine(lat₁, lon₁, lat₂, lon₂) × 1.25 winding factor</text>
+  <text x="522" y="929" font-size="10.2" fill="#334155">• Net Return = Gross − Freight − 1.5% APMC Cess − ₹15/qtl Bag Handling</text>
+  <text x="522" y="947" font-size="9.8" font-style="italic" fill="#6D28D9">Ranks mandis by Estimated Net Return &amp; 0–100 Opportunity Score (Net, Gain, Risk)</text>
+
+  <!-- ===================================================================== -->
+  <!-- 4. DATA STORES (DFD Open-Right Parallel-Line Store Notation)          -->
+  <!-- ===================================================================== -->
+
+  <!-- D2: Serialized Models (Adjacent to Process 2.0) -->
+  <g filter="url(#card-shadow)">
+    <rect x="1070" y="406" width="230" height="146" fill="#FFF1F2" />
+    <line x1="1070" y1="406" x2="1300" y2="406" stroke="#E11D48" stroke-width="2.2" />
+    <line x1="1070" y1="552" x2="1300" y2="552" stroke="#E11D48" stroke-width="2.2" />
+    <line x1="1070" y1="406" x2="1070" y2="552" stroke="#E11D48" stroke-width="2.2" />
+    <rect x="1070" y="406" width="44" height="146" fill="#FFE4E6" />
+    <line x1="1114" y1="406" x2="1114" y2="552" stroke="#E11D48" stroke-width="1.5" />
+  </g>
+  <text x="1092" y="484" text-anchor="middle" font-size="16" font-weight="800" fill="#881337">D2</text>
+  <text x="1126" y="432" font-size="13.5" font-weight="800" fill="#881337">Serialized Models</text>
+  <text x="1126" y="451" font-size="11" font-family="Consolas, monospace" font-weight="700" fill="#BE123C">models/ (55 series)</text>
+  <rect x="1126" y="464" width="160" height="34" rx="4" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1" />
+  <text x="1134" y="479" font-size="10.5" font-family="Consolas, monospace" font-weight="700" fill="#0F172A">*.joblib</text>
+  <text x="1134" y="492" font-size="9.5" fill="#475569">Fitted sklearn regressors</text>
+  <rect x="1126" y="505" width="160" height="36" rx="4" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1" />
+  <text x="1134" y="520" font-size="10.5" font-family="Consolas, monospace" font-weight="700" fill="#0F172A">*_meta.json</text>
+  <text x="1134" y="534" font-size="9.5" fill="#475569">RMSE, MAE, R², model tag</text>
+
+  <!-- D1: smart_agri.db (SQLite / SQLAlchemy 2.0 ORM) -->
+  <g filter="url(#card-shadow)">
+    <rect x="1390" y="138" width="284" height="842" fill="#F0FDFA" />
+    <line x1="1390" y1="138" x2="1674" y2="138" stroke="#0D9488" stroke-width="2.2" />
+    <line x1="1390" y1="980" x2="1674" y2="980" stroke="#0D9488" stroke-width="2.2" />
+    <line x1="1390" y1="138" x2="1390" y2="980" stroke="#0D9488" stroke-width="2.2" />
+    <rect x="1390" y="138" width="46" height="842" fill="#CCFBF1" />
+    <line x1="1436" y1="138" x2="1436" y2="980" stroke="#0D9488" stroke-width="1.5" />
+  </g>
+  <text x="1413" y="560" text-anchor="middle" font-size="17" font-weight="800" fill="#134E4A">D1</text>
+
+  <text x="1450" y="168" font-size="16" font-weight="800" font-family="Consolas, monospace" fill="#134E4A">smart_agri.db</text>
+  <text x="1450" y="187" font-size="11.5" font-weight="600" fill="#0F766E">SQLite / SQLAlchemy 2.0 ORM</text>
+  <text x="1450" y="203" font-size="10" fill="#475569">SessionLocal • Safe Lifespan Schema Migration</text>
+
+  <!-- Tables inside D1 -->
+  <rect x="1449" y="222" width="212" height="96" rx="6" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.2" />
+  <text x="1460" y="242" font-size="11.5" font-weight="800" font-family="Consolas, monospace" fill="#0F766E">crops &amp; markets</text>
+  <text x="1460" y="259" font-size="10" fill="#334155">• 16 crops (hindi_name, category)</text>
+  <text x="1460" y="274" font-size="10" fill="#334155">• 24 APMC mandis (state, district)</text>
+  <text x="1460" y="289" font-size="10" fill="#334155">• Geodesic GPS (latitude, longitude)</text>
+  <text x="1460" y="306" font-size="9.5" fill="#64748B">models/crop.py &amp; models/market.py</text>
+
+  <rect x="1449" y="340" width="212" height="126" rx="6" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.2" />
+  <text x="1460" y="360" font-size="11.5" font-weight="800" font-family="Consolas, monospace" fill="#0F766E">price_records</text>
+  <text x="1460" y="377" font-size="10" fill="#334155">• Daily min / max / modal price</text>
+  <text x="1460" y="392" font-size="10" fill="#334155">• variety, grade, arrival_qty_tonnes</text>
+  <text x="1460" y="407" font-size="10" fill="#334155">• observation_date, source</text>
+  <text x="1460" y="423" font-size="9.5" fill="#047857">Unique(crop_id, market_id, date, variety)</text>
+  <text x="1460" y="452" font-size="9.5" fill="#64748B">models/price.py (~18,840 rows)</text>
+
+  <rect x="1449" y="488" width="212" height="108" rx="6" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.2" />
+  <text x="1460" y="508" font-size="11.5" font-weight="800" font-family="Consolas, monospace" fill="#0F766E">price_forecasts</text>
+  <text x="1460" y="525" font-size="10" fill="#334155">• forecast_date, predicted_modal_price</text>
+  <text x="1460" y="540" font-size="10" fill="#334155">• confidence_lower / upper (95% CI)</text>
+  <text x="1460" y="555" font-size="10" fill="#334155">• model_name, model_version</text>
+  <text x="1460" y="582" font-size="9.5" fill="#64748B">models/forecast.py</text>
+
+  <rect x="1449" y="618" width="212" height="118" rx="6" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.2" />
+  <text x="1460" y="638" font-size="11.5" font-weight="800" font-family="Consolas, monospace" fill="#0F766E">model_metrics</text>
+  <text x="1460" y="655" font-size="10" fill="#334155">• MAE, RMSE, MAPE (%), R² Score</text>
+  <text x="1460" y="670" font-size="10" fill="#334155">• baseline_mae, baseline_rmse</text>
+  <text x="1460" y="685" font-size="10" fill="#334155">• train_samples, test_samples</text>
+  <text x="1460" y="700" font-size="10" fill="#334155">• horizon_days, features_used</text>
+  <text x="1460" y="724" font-size="9.5" fill="#64748B">models/model_metric.py</text>
+
+  <rect x="1449" y="762" width="212" height="82" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3" />
+  <text x="1460" y="784" font-size="10.5" font-weight="700" fill="#334155">Assistant Session Context</text>
+  <text x="1460" y="801" font-size="9.5" fill="#475569">• In-memory multi-turn TTL store</text>
+  <text x="1460" y="816" font-size="9.5" fill="#475569">• Tracks crop, mandi &amp; clarifications</text>
+  <text x="1460" y="832" font-size="9" fill="#64748B">(assistant_service._SESSION_STORE)</text>
+
+  <!-- ===================================================================== -->
+  <!-- 5. DATA-FLOW ARROWS: EXTERNAL ENTITY <-> PROCESSES                    -->
+  <!--    All pills centered cleanly inside x=260..448 so rails x=464/478    -->
+  <!--    NEVER cross any text labels!                                       -->
+  <!-- ===================================================================== -->
+
+  <!-- Farmer <-> 1.0 -->
+  <line x1="254" y1="256" x2="499" y2="256" stroke="#047857" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+  <rect x="262" y="236" width="194" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="248" text-anchor="middle" font-size="10.2" font-weight="700" fill="#065F46">Price Filters, IP Loc, Voice/Text Query</text>
+
+  <line x1="505" y1="308" x2="260" y2="308" stroke="#047857" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+  <rect x="260" y="312" width="198" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="324" text-anchor="middle" font-size="10.2" font-weight="600" fill="#047857">Mandi Rates, Grounded Voice Answer</text>
+
+  <!-- Farmer <-> 2.0 -->
+  <line x1="254" y1="450" x2="499" y2="450" stroke="#1D4ED8" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+  <rect x="266" y="430" width="186" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="442" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1E40AF">Crop/Mandi &amp; Horizon (7/14/30d)</text>
+
+  <line x1="505" y1="496" x2="260" y2="496" stroke="#1D4ED8" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+  <rect x="262" y="500" width="194" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="512" text-anchor="middle" font-size="10.2" font-weight="600" fill="#1D4ED8">Predicted Price + 95% CI &amp; Metrics</text>
+
+  <!-- Voice Delegation Label positioned neatly between 2.0 and 3.0 outside arrow rails -->
+  <rect x="334" y="546" width="122" height="32" rx="5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1" />
+  <text x="395" y="560" text-anchor="middle" font-size="9.5" font-weight="700" fill="#334155">Voice Delegation</text>
+  <text x="395" y="572" text-anchor="middle" font-size="8.8" fill="#64748B">ANOMALY / BEST_MANDI</text>
+  <line x1="456" y1="562" x2="478" y2="562" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 2" />
+
+  <!-- Farmer <-> 3.0 -->
+  <line x1="254" y1="648" x2="499" y2="648" stroke="#B45309" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+  <rect x="264" y="628" width="190" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="640" text-anchor="middle" font-size="10.2" font-weight="700" fill="#92400E">Risk Window (30d) &amp; Z-Thresh (2.5)</text>
+
+  <line x1="505" y1="696" x2="260" y2="696" stroke="#B45309" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+  <rect x="260" y="700" width="198" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="712" text-anchor="middle" font-size="10.2" font-weight="600" fill="#B45309">Spike/Drop Alerts, Mod Z &amp; CV% Tier</text>
+
+  <!-- Farmer <-> 4.0 -->
+  <line x1="254" y1="846" x2="499" y2="846" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrow-purple)" />
+  <rect x="262" y="826" width="194" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="838" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5B21B6">Qty (qtl), Origin Mandi/GPS, ₹/km</text>
+
+  <line x1="505" y1="900" x2="260" y2="900" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrow-purple)" />
+  <rect x="258" y="904" width="202" height="17" rx="4" fill="#FFFFFF" />
+  <text x="359" y="916" text-anchor="middle" font-size="10.2" font-weight="600" fill="#6D28D9">Ranked Net Returns &amp; Opp. Score (0–100)</text>
+
+  <!-- ===================================================================== -->
+  <!-- 6. INTER-PROCESS SERVICE DATA FLOWS (Right & Center Connectors)       -->
+  <!-- ===================================================================== -->
+
+  <!-- 1.0 <-> 2.0 (Voice Assistant forecast lookup) -->
+  <line x1="680" y1="358" x2="680" y2="400" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-slate)" marker-start="url(#arrow-slate)" />
+  <rect x="550" y="366" width="260" height="28" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />
+  <text x="680" y="378" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1E293B">Voice Intent: PRICE_FORECAST</text>
+  <text x="680" y="390" text-anchor="middle" font-size="9" fill="#475569">↔ Horizon Prediction + 95% CI</text>
+
+  <!-- 3.0 -> 4.0 (Direct downward flow between 3.0 and 4.0: CV% & Volatility Tier) -->
+  <line x1="680" y1="746" x2="680" y2="800" stroke="#B45309" stroke-width="1.7" marker-end="url(#arrow-amber)" />
+  <rect x="570" y="758" width="220" height="29" rx="4" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1" />
+  <text x="680" y="771" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">30d CV% &amp; Volatility Risk Tier</text>
+  <text x="680" y="782" text-anchor="middle" font-size="9" fill="#B45309">(Risk Factor in 0–100 Score)</text>
+
+  <!-- 2.0 -> 4.0 (Forecast Price feed along x=995) -->
+  <path d="M 965 538 L 995 538 L 995 824 L 971 824" fill="none" stroke="#1D4ED8" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+
+  <!-- ===================================================================== -->
+  <!-- 7. DATA-FLOW ARROWS: PROCESSES <-> DATA STORES (D1 & D2)              -->
+  <!-- ===================================================================== -->
+
+  <!-- 1.0 <-> D1 -->
+  <line x1="1390" y1="256" x2="971" y2="256" stroke="#0F766E" stroke-width="1.8" marker-end="url(#arrow-teal)" />
+  <rect x="1062" y="236" width="235" height="17" rx="4" fill="#FFFFFF" />
+  <text x="1180" y="248" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F766E">Read crops, markets, price_records</text>
+
+  <line x1="965" y1="298" x2="1384" y2="298" stroke="#0F766E" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-teal)" />
+  <rect x="1074" y="279" width="212" height="16" rx="4" fill="#FFFFFF" />
+  <text x="1180" y="291" text-anchor="middle" font-size="10" font-weight="600" fill="#0F766E">Ingest Verified CSV Records (Admin)</text>
+
+  <!-- 2.0 <-> D2 (Serialized Models) -->
+  <line x1="1070" y1="454" x2="971" y2="454" stroke="#BE123C" stroke-width="1.8" marker-end="url(#arrow-rose)" />
+  <rect x="975" y="434" width="88" height="16" rx="3" fill="#FFFFFF" />
+  <text x="1019" y="446" text-anchor="middle" font-size="10" font-weight="700" fill="#BE123C">Load Model</text>
+
+  <line x1="965" y1="504" x2="1064" y2="504" stroke="#BE123C" stroke-width="1.8" marker-end="url(#arrow-rose)" />
+  <rect x="975" y="508" width="88" height="16" rx="3" fill="#FFFFFF" />
+  <text x="1019" y="520" text-anchor="middle" font-size="10" font-weight="700" fill="#BE123C">Save Artifacts</text>
+
+  <!-- 2.0 <-> D1 (Routed cleanly in the gap above D2: y=354 and y=384) -->
+  <path d="M 940 406 L 940 354 L 1384 354" fill="none" stroke="#0F766E" stroke-width="1.8" marker-start="url(#arrow-teal)" />
+  <rect x="1035" y="334" width="286" height="17" rx="4" fill="#FFFFFF" />
+  <text x="1178" y="346" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F766E">Read Historical price_records (Autoregressive Lags)</text>
+
+  <path d="M 954 406 L 954 384 L 1384 384" fill="none" stroke="#1D4ED8" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+  <rect x="1058" y="366" width="242" height="16" rx="4" fill="#FFFFFF" />
+  <text x="1179" y="378" text-anchor="middle" font-size="10" font-weight="700" fill="#1E40AF">Write price_forecasts &amp; model_metrics</text>
+
+  <!-- 3.0 <- D1 (With white halo crossing x=995 cleanly) -->
+  <line x1="1390" y1="674" x2="971" y2="674" stroke="#FFFFFF" stroke-width="6" />
+  <line x1="1390" y1="674" x2="971" y2="674" stroke="#0F766E" stroke-width="1.8" marker-end="url(#arrow-teal)" />
+  <rect x="1055" y="653" width="275" height="17" rx="4" fill="#FFFFFF" />
+  <text x="1192" y="665" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F766E">Read 21d/30d price_records &amp; model_metrics (RMSE)</text>
+
+  <!-- Label for 2.0 -> 4.0 placed cleanly in open space below 674 line -->
+  <rect x="984" y="726" width="154" height="30" rx="5" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" />
+  <text x="1061" y="739" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1E40AF">7-Day Forecast Price</text>
+  <text x="1061" y="750" text-anchor="middle" font-size="9" fill="#3B82F6">(when use_forecast = True)</text>
+
+  <!-- 4.0 <- D1 -->
+  <line x1="1390" y1="888" x2="971" y2="888" stroke="#0F766E" stroke-width="1.8" marker-end="url(#arrow-teal)" />
+  <rect x="1044" y="867" width="290" height="17" rx="4" fill="#FFFFFF" />
+  <text x="1189" y="879" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F766E">Read crops, markets (GPS lat/lon) &amp; latest price_records</text>
+
+  <!-- ===================================================================== -->
+  <!-- 8. PRINT-READY DFD NOTATION LEGEND FOOTER                             -->
+  <!-- ===================================================================== -->
+  <rect x="46" y="1002" width="1628" height="86" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" />
+  <text x="68" y="1025" font-size="11.5" font-weight="800" fill="#0F172A" letter-spacing="0.6">DFD NOTATION &amp; ARCHITECTURE KEY (GANE-SARSON / YOURDON HYBRID)</text>
+
+  <!-- Legend Item 1: External Entity -->
+  <rect x="68" y="1038" width="38" height="24" rx="3" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" />
+  <rect x="71" y="1041" width="32" height="18" rx="2" fill="#F8FAFC" stroke="#94A3B8" stroke-width="0.9" />
+  <text x="116" y="1054" font-size="11" font-weight="600" fill="#1E293B">External Entity (Farmer / User Client)</text>
+
+  <!-- Legend Item 2: Core Process -->
+  <rect x="382" y="1038" width="38" height="24" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" />
+  <line x1="382" y1="1046" x2="420" y2="1046" stroke="#2563EB" stroke-width="1.2" />
+  <text x="430" y="1054" font-size="11" font-weight="600" fill="#1E293B">Process (N.0 FastAPI Router + Service)</text>
+
+  <!-- Legend Item 3: Data Store -->
+  <rect x="708" y="1038" width="42" height="24" fill="#F0FDFA" />
+  <line x1="708" y1="1038" x2="750" y2="1038" stroke="#0D9488" stroke-width="1.8" />
+  <line x1="708" y1="1062" x2="750" y2="1062" stroke="#0D9488" stroke-width="1.8" />
+  <line x1="708" y1="1038" x2="708" y2="1062" stroke="#0D9488" stroke-width="1.8" />
+  <line x1="724" y1="1038" x2="724" y2="1062" stroke="#0D9488" stroke-width="1.2" />
+  <text x="760" y="1054" font-size="11" font-weight="600" fill="#1E293B">Data Store (D1: SQLite ORM, D2: Joblib/JSON)</text>
+
+  <!-- Legend Item 4: Synchronous Data Flow -->
+  <line x1="1078" y1="1050" x2="1125" y2="1050" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow-slate)" />
+  <text x="1135" y="1054" font-size="11" font-weight="600" fill="#1E293B">Primary Data Flow</text>
+
+  <!-- Legend Item 5: Voice Delegation / Admin Flow -->
+  <line x1="1305" y1="1050" x2="1352" y2="1050" stroke="#64748B" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-slate)" />
+  <text x="1362" y="1054" font-size="11" font-weight="600" fill="#1E293B">Internal Delegation / Admin Ingest Flow</text>
+
+  <text x="68" y="1078" font-size="10" fill="#64748B">
+    Verified directly from backend/app/routers/*, backend/app/services/*, backend/app/ml/trainer.py, and backend/app/database/session.py • Generated for KisanDrishti Documentation
+  </text>
+</svg>
