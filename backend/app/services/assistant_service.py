@@ -1,10 +1,10 @@
 import re
 import uuid
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from typing import Dict, Any, Optional, Tuple, List
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, or_
 
 from app.models.crop import Crop
 from app.models.market import Market
@@ -33,40 +33,138 @@ def _clean_expired_sessions():
         _SESSION_STORE.pop(sid, None)
 
 
-# Commodity alias dictionary mapping synonyms, transliterations, and Hindi terms to canonical crop names
+# Commodity alias dictionary mapping synonyms, transliterations, and Hindi terms to canonical crop search keys
 CROP_ALIASES: Dict[str, List[str]] = {
     "Wheat": ["wheat", "gehu", "gehun", "gahu", "गेहूं", "गेहूँ", "गहू"],
-    "Rice": ["rice", "paddy", "chawal", "dhan", "चावल", "धान"],
-    "Tomato": ["tomato", "tamatar", "टमाटर"],
-    "Potato": ["potato", "aloo", "alu", "batata", "आलू", "बटाटा"],
-    "Onion": ["onion", "pyaz", "pyaaj", "kanda", "प्याज", "प्याज़", "कांदा"],
+    "Rice": ["rice", "paddy", "chawal", "dhan", "basmati", "चावल", "धान", "बासमती"],
+    "Tomato": ["tomato", "tomatoes", "tamatar", "टमाटर"],
+    "Potato": ["potato", "potatoes", "aloo", "alu", "batata", "आलू", "बटाटा"],
+    "Onion": ["onion", "onions", "pyaz", "pyaaj", "kanda", "प्याज", "प्याज़", "कांदा"],
     "Mustard": ["mustard", "sarson", "rai", "sarso", "सरसों", "राई"],
-    "Soybean": ["soybean", "soya", "sojabean", "सोयाबीन", "सोया"],
-    "Cotton": ["cotton", "kapas", "ruiee", "कपास", "रूई"],
+    "Soybean": ["soybean", "soya", "soyabean", "sojabean", "सोयाबीन", "सोया"],
     "Maize": ["maize", "corn", "makka", "bhutta", "मक्का", "भुट्टा"],
-    "Gram": ["gram", "chana", "चना", "छोले"],
+    "Gram": ["gram", "chana", "chickpea", "kabuli", "चना", "छोले"],
+    "Arhar": ["arhar", "tur", "toor", "pigeon pea", "अरहर", "तुअर", "तूर"],
+    "Moong": ["moong", "mung", "green gram", "मूंग", "मूँग", "मुंग"],
+    "Urad": ["urad", "black gram", "उड़द", "उदद", "उरद"],
+    "Groundnut": ["groundnut", "peanut", "peanuts", "moongfali", "mungfali", "मूंगफली", "मूँगफली"],
+    "Apple": ["apple", "apples", "seb", "सेब"],
+    "Banana": ["banana", "bananas", "kela", "kele", "केला", "केले"],
+    "Mango": ["mango", "mangoes", "aam", "आम", "दशहरी", "लंगड़ा"],
 }
 
-# Mandi alias dictionary mapping common names, districts, and Hindi terms
+# Mandi alias dictionary mapping all dataset mandis (English & Hindi Devanagari)
 MARKET_ALIASES: Dict[str, List[str]] = {
     "Azadpur": ["azadpur", "आजादपुर", "आज़ादपुर", "delhi", "दिल्ली"],
-    "Nasik": ["nasik", "nashik", "नासिक", "नाशिक"],
-    "Vashi": ["vashi", "वाशी", "mumbai", "मुंबई", "नवी मुंबई", "navi mumbai"],
-    "Jaipur": ["jaipur", "जयपुर"],
-    "Lasalgaon": ["lasalgaon", "लासलगांव", "लासलगाव"],
-    "Indore": ["indore", "इंदौर", "इन्दौर"],
     "Karnal": ["karnal", "करनाल"],
-    "Agra": ["agra", "आगरा"],
     "Khanna": ["khanna", "खन्ना"],
+    "Kota": ["kota", "कोटा"],
+    "Jaipur": ["jaipur", "जयपुर"],
+    "Bharatpur": ["bharatpur", "भरतपुर"],
+    "Alwar": ["alwar", "अलवर"],
+    "Agra": ["agra", "आगरा"],
+    "Amritsar": ["amritsar", "अमृतसर"],
+    "Kurukshetra": ["kurukshetra", "कुरुक्षेत्र"],
+    "Lasalgaon": ["lasalgaon", "लासलगांव", "लासलगाव"],
+    "Nashik": ["nashik", "nasik", "नासिक", "नाशिक"],
+    "Farrukhabad": ["farrukhabad", "फर्रुखाबाद", "फ़र्रुख़ाबाद", "फरूखाबाद"],
+    "Indore": ["indore", "इंदौर", "इन्दौर"],
+    "Bikaner": ["bikaner", "बीकानेर"],
+    "Akola": ["akola", "अकोला"],
+    "Kanpur": ["kanpur", "कानपुर"],
+    "Ujjain": ["ujjain", "उज्जैन"],
     "Rajkot": ["rajkot", "राजकोट"],
     "Surat": ["surat", "सूरत"],
-    "Pune": ["pune", "पुणे"],
-    "Kota": ["kota", "कोटा"],
-    "Ahmedabad": ["ahmedabad", "अहमदाबाद"],
-    "Nagpur": ["nagpur", "नागपुर"],
-    "Bhopal": ["bhopal", "भोपाल"],
-    "Gwalior": ["gwalior", "ग्वालियर"],
+    "Pune": ["pune", "poona", "पुणे", "पूना"],
+    "Shimla": ["shimla", "simla", "शिमला"],
+    "Varanasi": ["varanasi", "banaras", "kashi", "वाराणसी", "बनारस"],
+    "Vashi": ["vashi", "वाशी", "mumbai", "मुंबई", "नवी मुंबई", "navi mumbai"],
 }
+
+# Common agricultural commodities that may be queried even when absent from the active DB
+KNOWN_EXTERNAL_CROPS: Dict[str, str] = {
+    "cotton": "Cotton", "kapas": "Cotton", "कपास": "कपास (Cotton)",
+    "sugarcane": "Sugarcane", "ganna": "Sugarcane", "गन्ना": "गन्ना (Sugarcane)",
+    "bajra": "Bajra", "बाजरा": "बाजरा (Bajra)",
+    "jowar": "Jowar", "ज्वार": "ज्वार (Jowar)",
+    "barley": "Barley", "jau": "Barley", "जौ": "जौ (Barley)",
+    "masoor": "Masoor", "lentil": "Lentil", "मसूर": "मसूर (Masoor)",
+    "garlic": "Garlic", "lahsun": "Garlic", "लहसुन": "लहसुन (Garlic)",
+    "ginger": "Ginger", "adrak": "Ginger", "अदरक": "अदरक (Ginger)",
+    "turmeric": "Turmeric", "haldi": "Turmeric", "हल्दी": "हल्दी (Turmeric)",
+    "chilli": "Chilli", "mirch": "Chilli", "मिर्च": "मिर्च (Chilli)",
+    "peas": "Peas", "matar": "Peas", "मटर": "मटर (Peas)",
+    "brinjal": "Brinjal", "baingan": "Brinjal", "बैंगन": "बैंगन (Brinjal)",
+    "cauliflower": "Cauliflower", "gobhi": "Cauliflower", "गोभी": "गोभी (Cauliflower)",
+    "cabbage": "Cabbage", "पत्तागोभी": "पत्तागोभी (Cabbage)",
+    "okra": "Okra", "bhindi": "Okra", "भिंडी": "भिंडी (Okra)",
+    "saffron": "Saffron", "kesar": "Saffron", "केसर": "केसर (Saffron)",
+    "grapes": "Grapes", "angoor": "Grapes", "अंगूर": "अंगूर (Grapes)",
+    "orange": "Orange", "santra": "Orange", "संतरा": "संतरा (Orange)",
+    "pomegranate": "Pomegranate", "anar": "Pomegranate", "अनार": "अनार (Pomegranate)",
+    "papaya": "Papaya", "papita": "Papaya", "पपीता": "पपीता (Papaya)",
+    "sesame": "Sesame", "til": "Sesame", "तिल": "तिल (Sesame)",
+    "jute": "Jute", "जूट": "जूट (Jute)",
+    "coffee": "Coffee", "tea": "Tea", "चाय": "चाय (Tea)",
+    "cardamom": "Cardamom", "elaichi": "Cardamom", "इलायची": "इलायची (Cardamom)",
+    "quinoa": "Quinoa", "dragonfruit": "Dragonfruit",
+}
+
+# Known varieties to verify strictly against PriceRecord.variety
+KNOWN_VARIETY_CANDIDATES: Dict[str, str] = {
+    "alphonso": "Alphonso", "अल्फांसो": "अल्फांसो (Alphonso)",
+    "himsagar": "Himsagar", "हिमसागर": "हिमसागर (Himsagar)",
+    "totapuri": "Totapuri", "तोतापुरी": "तोतापुरी (Totapuri)",
+    "chaunsa": "Chaunsa", "चौसा": "चौसा (Chaunsa)",
+    "durum": "Durum", "ड्यूरम": "ड्यूरम (Durum)",
+    "khapli": "Khapli", "खपली": "खपली (Khapli)",
+    "sonalika": "Sonalika", "सोनालिका": "सोनालिका (Sonalika)",
+    "fuji": "Fuji", "फुजी": "फुजी (Fuji)",
+    "kashmiri": "Kashmiri", "कश्मीरी": "कश्मीरी (Kashmiri)",
+    "cavendish": "Cavendish", "केवेंडिश": "केवेंडिश (Cavendish)",
+    "yellaki": "Yellaki", "येल्लाकी": "येल्लाकी (Yellaki)",
+    "sharbati": "Sharbati", "शरबती": "Sharbati",
+    "lokwan": "Lokwan", "लोकवान": "Lokwan",
+    "dara": "Dara", "दरा": "Dara",
+    "basmati": "Basmati", "बासमती": "Basmati",
+    "sona masoori": "Sona Masoori",
+    "kufri jyoti": "Kufri Jyoti",
+    "chipsona": "Chipsona", "चिप्सोना": "Chipsona",
+    "kabuli": "Kabuli", "काबुली": "Kabuli",
+    "desi": "Desi", "देसी": "Desi",
+    "dasheri": "Dasheri", "दशहरी": "Dasheri",
+    "langra": "Langra", "लंगड़ा": "Langra",
+    "safeda": "Safeda", "सफेदा": "Safeda",
+    "pusa bold": "Pusa Bold",
+    "royal delicious": "Royal Delicious",
+}
+
+KNOWN_NON_DB_CITIES: Dict[str, str] = {
+    "patna": "Patna", "पटना": "पटना (Patna)",
+    "bhopal": "Bhopal", "भोपाल": "भोपाल (Bhopal)",
+    "lucknow": "Lucknow", "लखनऊ": "लखनऊ (Lucknow)",
+    "kolkata": "Kolkata", "कोलकाता": "कोलकाता (Kolkata)",
+    "chennai": "Chennai", "चेन्नई": "चेन्नई (Chennai)",
+    "hyderabad": "Hyderabad", "हैदराबाद": "हैदराबाद (Hyderabad)",
+    "bengaluru": "Bengaluru", "bangalore": "Bangalore", "बेंगलुरु": "बेंगलुरु (Bengaluru)",
+    "nagpur": "Nagpur", "नागपुर": "नागपुर (Nagpur)",
+    "ahmedabad": "Ahmedabad", "अहमदाबाद": "अहमदाबाद (Ahmedabad)",
+    "gwalior": "Gwalior", "ग्वालियर": "ग्वालियर (Gwalior)",
+    "chandigarh": "Chandigarh", "चंडीगढ़": "चंडीगढ़ (Chandigarh)",
+    "raipur": "Raipur", "रायपुर": "रायपुर (Raipur)",
+    "ranchi": "Ranchi", "रांची": "रांची (Ranchi)",
+    "ludhiana": "Ludhiana", "लुधियाना": "लुधियाना (Ludhiana)",
+    "london": "London", "लंदन": "लंदन (London)",
+    "paris": "Paris",
+}
+
+NON_AGRI_TOPICS = [
+    "weather", "cricket", "football", "match", "score", "petrol", "diesel",
+    "gold", "silver", "bitcoin", "crypto", "stock market", "sensex", "nifty",
+    "prime minister", "president", "movie", "song", "joke", "news", "election",
+    "मौसम", "बारिश", "क्रिकेट", "मैच", "पेट्रोल", "डीजल", "सोना", "सोने", "चांदी",
+    "प्रधानमंत्री", "समाचार", "चुटकुला", "फिल्म",
+]
 
 
 class AgriculturalVoiceAssistantService:
@@ -83,29 +181,41 @@ class AgriculturalVoiceAssistantService:
         self.anomaly_service = PriceAnomalyDetectionService(db)
         self.risk_service = MarketRiskAnalysisService(db)
 
+    def _alias_in_text(self, alias: str, lower_text: str) -> bool:
+        pattern = r"(?:^|\s|[^\w])" + re.escape(alias.lower()) + r"(?:$|\s|[^\w])"
+        return bool(re.search(pattern, lower_text, re.IGNORECASE))
+
     def _has_crop_in_text(self, text: str) -> bool:
         lower = text.lower()
         for canonical, aliases in CROP_ALIASES.items():
             for alias in aliases:
-                pattern = r"(?:^|\s|[^\w])" + re.escape(alias) + r"(?:$|\s|[^\w])"
-                if re.search(pattern, lower, re.IGNORECASE):
-                    return True
+                if self._alias_in_text(alias, lower):
+                    crop = self.db.query(Crop).filter(Crop.name.ilike(f"%{canonical}%")).first()
+                    if crop:
+                        return True
         db_crops = self.db.query(Crop.name, Crop.hindi_name).all()
         for c_name, h_name in db_crops:
-            if c_name.lower() in lower or (h_name and h_name.lower() in lower):
-                return True
+            parts = [p.strip() for p in re.split(r"[/()]", f"{c_name} {h_name or ''}") if len(p.strip()) >= 2]
+            for part in parts:
+                if self._alias_in_text(part, lower):
+                    return True
         return False
 
     def _has_market_in_text(self, text: str) -> bool:
         lower = text.lower()
         for canonical, aliases in MARKET_ALIASES.items():
             for alias in aliases:
-                pattern = r"(?:^|\s|[^\w])" + re.escape(alias) + r"(?:$|\s|[^\w])"
-                if re.search(pattern, lower, re.IGNORECASE):
-                    return True
+                if self._alias_in_text(alias, lower):
+                    search_terms = [canonical] + (["Nasik"] if canonical == "Nashik" else [])
+                    conds = [Market.name.ilike(f"%{t}%") for t in search_terms]
+                    market = self.db.query(Market).filter(or_(*conds)).first()
+                    if market:
+                        return True
         db_markets = self.db.query(Market.name, Market.district, Market.state).all()
         for m_name, dist, st in db_markets:
-            if m_name.lower() in lower or dist.lower() in lower or (len(st) > 4 and st.lower() in lower):
+            if "testmarket" in m_name.lower():
+                continue
+            if self._alias_in_text(m_name, lower) or self._alias_in_text(dist, lower) or (len(st) > 4 and self._alias_in_text(st, lower)):
                 return True
         return False
 
@@ -149,6 +259,123 @@ class AgriculturalVoiceAssistantService:
 
         return candidate_markets[0]
 
+    def _detect_non_agri_topic(self, lower_text: str) -> bool:
+        return any(self._alias_in_text(tok, lower_text) for tok in NON_AGRI_TOPICS)
+
+    def _detect_unavailable_crop(self, text: str) -> Optional[str]:
+        lower = text.lower()
+        for alias, label in KNOWN_EXTERNAL_CROPS.items():
+            if self._alias_in_text(alias, lower):
+                existing = self.db.query(Crop).filter(Crop.name.ilike(f"%{alias}%")).first()
+                if not existing:
+                    return label
+
+        # Generic pattern fallback e.g. "price of Saffron" or "केसर का भाव"
+        generic_skip = {
+            "crop", "crops", "commodity", "selected crop", "my crop", "my selected crop",
+            "this", "that", "it", "mandi", "market", "today", "available", "latest", "best",
+            "फसल", "मेरी फसल", "इस फसल", "आज", "मंडी", "ताजा", "ताज़ा",
+        }
+        m_en = re.search(
+            r"(?:price|prices|rate|rates|forecast|trend)\s+(?:of|for)\s+([a-zA-Z]{3,25})(?:\s+(?:today|in|at|mandi)|\?|$)",
+            lower,
+        )
+        if m_en:
+            cand = m_en.group(1).strip()
+            if cand not in generic_skip and not self._has_market_in_text(cand):
+                existing = self.db.query(Crop).filter(Crop.name.ilike(f"%{cand}%")).first()
+                if not existing and not self._detect_non_agri_topic(cand):
+                    return cand.capitalize()
+
+        m_hi = re.search(r"([\u0900-\u097F]{2,20})\s+(?:का|के|की)\s+(?:भाव|दाम|दर|रेट|पूर्वानुमान|रुझान)", text)
+        if m_hi:
+            cand = m_hi.group(1).strip()
+            if cand not in generic_skip and not self._has_market_in_text(cand) and not self._detect_non_agri_topic(cand):
+                return cand
+        return None
+
+    def _resolve_variety(self, text: str, crop: Crop) -> Tuple[Optional[str], Optional[str], List[str]]:
+        """
+        Inspects query for a specific crop variety.
+        Returns (matched_db_variety, unavailable_variety_label, available_varieties).
+        """
+        lower = text.lower()
+        db_varieties = [
+            r[0]
+            for r in self.db.query(PriceRecord.variety)
+            .filter(PriceRecord.crop_id == crop.id, PriceRecord.variety.isnot(None))
+            .distinct()
+            .all()
+            if r[0]
+        ]
+
+        # Check explicit known variety candidates
+        for token, label in KNOWN_VARIETY_CANDIDATES.items():
+            if self._alias_in_text(token, lower):
+                matched = next((v for v in db_varieties if token.lower() in v.lower()), None)
+                if matched:
+                    return matched, None, db_varieties
+                # Avoid false conflict when token equals crop/market name itself (e.g. "Shimla" market)
+                if not self._alias_in_text(token, crop.name.lower()):
+                    return None, label, db_varieties
+
+        # Check explicit "<X> variety" or "<X> किस्म" syntax
+        m_var_en = re.search(r"\b([a-zA-Z]{3,20})\s+variety\b", lower)
+        if m_var_en:
+            cand = m_var_en.group(1).strip()
+            matched = next((v for v in db_varieties if cand in v.lower()), None)
+            if matched:
+                return matched, None, db_varieties
+            return None, cand.capitalize(), db_varieties
+
+        m_var_hi = re.search(r"([\u0900-\u097F]{2,20})\s+किस्म", text)
+        if m_var_hi:
+            cand = m_var_hi.group(1).strip()
+            matched = next((v for v in db_varieties if cand in v.lower()), None)
+            if matched:
+                return matched, None, db_varieties
+            return None, cand, db_varieties
+
+        return None, None, db_varieties
+
+    def _detect_unknown_market(self, text: str) -> Optional[str]:
+        lower = text.lower()
+        for alias, label in KNOWN_NON_DB_CITIES.items():
+            if self._alias_in_text(alias, lower):
+                existing = self.db.query(Market).filter(
+                    or_(Market.name.ilike(f"%{alias}%"), Market.district.ilike(f"%{alias}%"))
+                ).first()
+                if not existing:
+                    return label
+
+        skip_words = {
+            "india", "hindi", "english", "quintal", "mandi", "market", "last", "next",
+            "days", "week", "months", "today", "all", "my", "the", "this", "any",
+            "which", "what", "best", "good", "better", "local", "nearby", "nearest",
+            "specific", "another", "other", "some", "right", "closest", "each", "every",
+            "मंडी", "बाजार", "भारत", "हिंदी", "अंग्रेजी", "पिछले", "अगले",
+            "सी", "किस", "कौन", "अच्छी", "बेहतर", "सही", "नजदीकी", "नज़दीकी",
+            "पास", "अपनी", "किसी", "अन्य", "विशेष", "हर", "एक",
+        }
+        m_hi = re.search(r"([\u0900-\u097F]{2,20})\s+मंडी", text)
+        if m_hi:
+            cand = m_hi.group(1).strip()
+            if cand not in skip_words and not self._has_market_in_text(cand):
+                return cand
+
+        m_en = re.search(r"\b([a-zA-Z]{3,20})\s+mandi\b", lower)
+        if m_en:
+            cand = m_en.group(1).strip()
+            if cand not in skip_words and not self._has_market_in_text(cand):
+                return cand.capitalize()
+
+        m_prep = re.search(r"\b(?:in|at)\s+([A-Z][a-zA-Z]{2,20})\b", text)
+        if m_prep:
+            cand = m_prep.group(1).strip()
+            if cand.lower() not in skip_words and not self._has_market_in_text(cand) and not self._has_crop_in_text(cand):
+                return cand
+        return None
+
     def process_query(self, req: AssistantQueryRequest) -> AssistantQueryResponse:
         _clean_expired_sessions()
         session_id = req.session_id or str(uuid.uuid4())
@@ -163,67 +390,162 @@ class AgriculturalVoiceAssistantService:
             context.update(req.context)
 
         raw_query = req.question.strip()
+        lower_query = raw_query.lower()
         lang = self._detect_language(raw_query, req.language_hint)
         user_location = context.get("location")
 
+        # Immediately deflect clearly out-of-scope non-agricultural topics
+        if self._detect_non_agri_topic(lower_query) and not self._has_crop_in_text(raw_query):
+            resp = self._handle_unsupported(lang, raw_query)
+            session_data["updated_at"] = datetime.now(timezone.utc)
+            resp.session_id = session_id
+            return resp
+
         has_explicit_crop = self._has_crop_in_text(raw_query)
         has_explicit_market = self._has_market_in_text(raw_query)
-        is_near_me = any(w in raw_query.lower() for w in [
+        is_near_me = any(w in lower_query for w in [
             "near me", "nearest", "पास की", "पास के", "नजदीक", "नज़दीक", "स्थानीय", "my location", "मेरे पास", "मेरे नजदीक"
         ])
-        is_elliptical = any(raw_query.lower().strip().startswith(prefix) for prefix in ["और ", "and ", "what about", "how about", "aur "])
+        is_affirmation = any(self._alias_in_text(w, lower_query) for w in [
+            "yes", "yeah", "yep", "ok", "okay", "haan", "han", "हाँ", "हां", "जी"
+        ])
+        is_elliptical = any(lower_query.strip().startswith(prefix) for prefix in ["और ", "and ", "what about", "how about", "aur "])
+
+        # Check for unavailable commodity (only if no known DB crop matched)
+        unavailable_crop = None if has_explicit_crop else self._detect_unavailable_crop(raw_query)
+        if unavailable_crop:
+            ans = (
+                f"वर्तमान डेटाबेस में '{unavailable_crop}' के मंडी भाव रिकॉर्ड उपलब्ध नहीं हैं। "
+                f"कृपया उपलब्ध फसलों (जैसे गेहूँ, धान, सरसों, चना, अरहर, मूंग, उड़द, सोयाबीन, मूंगफली, आलू, प्याज, टमाटर, सेब, केला, आम) के बारे में पूछें।"
+                if lang == "hi"
+                else f"Data for '{unavailable_crop}' is not available in the current KisanDrishti dataset. "
+                     f"Available commodities include Wheat, Rice/Paddy, Mustard, Gram, Maize, Arhar/Tur, Moong, Urad, Soybean, Groundnut, Onion, Potato, Tomato, Apple, Banana, and Mango."
+            )
+            resp = AssistantQueryResponse(
+                intent="UNAVAILABLE_DATA",
+                answer=ans,
+                response_language=lang,
+                clarification_needed=False,
+            )
+            session_data["updated_at"] = datetime.now(timezone.utc)
+            resp.session_id = session_id
+            return resp
+
+        # Check for explicit non-existent market/mandi
+        unknown_market = None if (has_explicit_market or is_near_me) else self._detect_unknown_market(raw_query)
+        if unknown_market:
+            ans = (
+                f"माफ कीजिए, '{unknown_market}' मंडी वर्तमान डेटाबेस में उपलब्ध नहीं है। इसलिए इसके लिए सत्यापित मंडी भाव या पूर्वानुमान नहीं दिखाया जा सकता।"
+                if lang == "hi"
+                else f"Sorry, '{unknown_market}' mandi is not available in the current KisanDrishti dataset, so no price or forecast records can be provided for it."
+            )
+            resp = AssistantQueryResponse(
+                intent="UNAVAILABLE_DATA",
+                answer=ans,
+                response_language=lang,
+                clarification_needed=False,
+            )
+            session_data["updated_at"] = datetime.now(timezone.utc)
+            resp.session_id = session_id
+            return resp
+
+        resolved_from_clarification = False
+        variety_filter: Optional[str] = None
 
         # Multi-turn clarification answering logic:
-        # If user is answering a pending clarification for a mandi (e.g. user just said "Azadpur" or "near me")
-        if context.get("pending_clarification") == "mandi" and (has_explicit_market or is_near_me):
-            extracted_crop = context.get("last_crop_name")
+        if context.get("pending_clarification") == "mandi" and (
+            has_explicit_market
+            or is_near_me
+            or (is_affirmation and context.get("pending_nearest_market_id"))
+        ) and not has_explicit_crop:
             crop_obj = self.db.query(Crop).filter(Crop.id == context.get("last_crop_id")).first() if context.get("last_crop_id") else None
-            if is_near_me:
+            if is_affirmation and context.get("pending_nearest_market_id") and not has_explicit_market:
+                market_obj = self.db.query(Market).filter(Market.id == context.get("pending_nearest_market_id")).first()
+            elif is_near_me:
                 market_obj = self._find_nearest_market(crop_obj.id if crop_obj else None, user_location)
-                extracted_market = market_obj.name if market_obj else None
             else:
-                extracted_market, market_obj = self._resolve_market(raw_query, {})
+                _, market_obj = self._resolve_market(raw_query, {})
             context.pop("pending_clarification", None)
+            context.pop("pending_nearest_market_id", None)
+            resolved_from_clarification = True
             intent = context.get("last_intent", "LATEST_PRICE")
             quantity = self._resolve_quantity(raw_query, context)
             horizon = self._resolve_horizon(raw_query)
         elif is_elliptical and has_explicit_crop and not has_explicit_market:
-            # Elliptical follow-up: e.g. "What about Potato?" retains previous market!
-            extracted_crop, crop_obj = self._resolve_crop(raw_query, {})
+            # Elliptical follow-up: e.g. "What about Potato?" retains previous market if valid for that crop
+            _, crop_obj = self._resolve_crop(raw_query, {})
             market_obj = self.db.query(Market).filter(Market.id == context.get("last_market_id")).first() if context.get("last_market_id") else None
-            extracted_market = market_obj.name if market_obj else None
             intent = context.get("last_intent", "LATEST_PRICE")
             quantity = self._resolve_quantity(raw_query, context)
             horizon = self._resolve_horizon(raw_query)
         else:
-            # Standard resolution
-            # If the query explicitly asks about a crop without mentioning a market, do NOT inherit stale market unless elliptical!
+            # Standard resolution (retain context crop/market smoothly for follow-ups)
+            crop_context = context if not has_explicit_crop else {}
             market_context = context if (is_elliptical or not has_explicit_crop) else {}
-            extracted_crop, crop_obj = self._resolve_crop(raw_query, context)
-            extracted_market, market_obj = self._resolve_market(raw_query, market_context)
+            _, crop_obj = self._resolve_crop(raw_query, crop_context)
+            _, market_obj = self._resolve_market(raw_query, market_context)
             quantity = self._resolve_quantity(raw_query, context)
             horizon = self._resolve_horizon(raw_query)
-            intent = self._classify_intent(raw_query, context, crop_obj, market_obj)
+            intent = self._classify_intent(
+                raw_query,
+                context,
+                crop_obj,
+                market_obj,
+                has_explicit_crop=has_explicit_crop,
+                has_explicit_market=has_explicit_market,
+            )
+
+        # Variety check (only when a crop was resolved)
+        if crop_obj:
+            matched_var, unavailable_var, available_vars = self._resolve_variety(raw_query, crop_obj)
+            if unavailable_var:
+                avail_list = ", ".join(available_vars) if available_vars else ("कोई नहीं" if lang == "hi" else "None")
+                ans = (
+                    f"{crop_obj.name} की '{unavailable_var}' किस्म के रिकॉर्ड डेटाबेस में उपलब्ध नहीं हैं। उपलब्ध किस्में: {avail_list}।"
+                    if lang == "hi"
+                    else f"No price records are available for the '{unavailable_var}' variety of {crop_obj.name} in the dataset. Available varieties: {avail_list}."
+                )
+                resp = AssistantQueryResponse(
+                    intent="UNAVAILABLE_DATA",
+                    answer=ans,
+                    response_language=lang,
+                    crop_name=crop_obj.name,
+                    clarification_needed=False,
+                )
+                session_data["updated_at"] = datetime.now(timezone.utc)
+                resp.session_id = session_id
+                return resp
+            variety_filter = matched_var
 
         # 3. Intent Routing & Real Execution
+        effective_market = (
+            market_obj
+            if (has_explicit_market or is_elliptical or resolved_from_clarification or (not has_explicit_crop and market_obj))
+            else None
+        )
+
         if intent == "HIGHEST_PRICE":
             resp = self._handle_highest_price(lang, crop_obj, is_near_me=is_near_me, user_location=user_location)
         elif intent == "BEST_MANDI":
             resp = self._handle_best_mandi(lang, crop_obj, market_obj, quantity, user_location=user_location, is_near_me=is_near_me)
         elif intent == "PRICE_FORECAST":
-            resp = self._handle_forecast(lang, crop_obj, market_obj, horizon, user_location=user_location, is_near_me=is_near_me)
+            resp = self._handle_forecast(
+                lang, crop_obj, effective_market, horizon,
+                user_location=user_location, is_near_me=is_near_me,
+            )
         elif intent == "PRICE_TREND":
-            resp = self._handle_price_trend(lang, crop_obj, market_obj)
+            resp = self._handle_price_trend(lang, crop_obj, effective_market)
         elif intent == "ANOMALY_RISK":
-            resp = self._handle_anomaly_risk(lang, crop_obj, market_obj)
+            resp = self._handle_anomaly_risk(lang, crop_obj, effective_market)
         elif intent == "LATEST_PRICE":
             resp = self._handle_latest_price(
                 lang,
                 crop_obj,
-                market_obj if (has_explicit_market or is_elliptical) else None,
+                effective_market,
                 raw_query=raw_query,
                 user_location=user_location,
                 is_near_me=is_near_me,
+                variety_filter=variety_filter,
             )
         else:
             resp = self._handle_unsupported(lang, raw_query)
@@ -232,27 +554,32 @@ class AgriculturalVoiceAssistantService:
         if crop_obj:
             context["last_crop_id"] = crop_obj.id
             context["last_crop_name"] = crop_obj.name
-        if market_obj and not resp.clarification_needed:
-            context["last_market_id"] = market_obj.id
-            context["last_market_name"] = market_obj.name
+        if effective_market and not resp.clarification_needed:
+            context["last_market_id"] = effective_market.id
+            context["last_market_name"] = effective_market.name
+            context.pop("pending_clarification", None)
+            context.pop("pending_nearest_market_id", None)
         if quantity:
             context["last_quantity"] = quantity
-        context["last_intent"] = intent
+        if intent not in ("UNSUPPORTED", "UNAVAILABLE_DATA"):
+            context["last_intent"] = intent
 
         if resp.clarification_needed and crop_obj:
             context["pending_clarification"] = "mandi"
             context["last_crop_id"] = crop_obj.id
             context["last_crop_name"] = crop_obj.name
+            if resp.data and resp.data.get("nearest_market_id"):
+                context["pending_nearest_market_id"] = resp.data["nearest_market_id"]
 
         session_data["updated_at"] = datetime.now(timezone.utc)
         resp.session_id = session_id
         return resp
 
     def _detect_language(self, text: str, hint: Optional[str]) -> str:
-        if hint in ("hi", "en"):
-            return hint
         if re.search(r"[\u0900-\u097F]", text):
             return "hi"
+        if hint in ("hi", "en"):
+            return hint
         hindi_keywords = ["bhav", "kya", "mandi", "kahan", "kaun", "zyada", "bechna", "kitna", "daam"]
         lower = text.lower()
         if any(w in lower for w in hindi_keywords):
@@ -261,21 +588,19 @@ class AgriculturalVoiceAssistantService:
 
     def _resolve_crop(self, text: str, context: Dict[str, Any]) -> Tuple[Optional[str], Optional[Crop]]:
         lower = text.lower()
-        # Direct match against crop aliases
         for canonical, aliases in CROP_ALIASES.items():
             for alias in aliases:
-                pattern = r"(?:^|\s|[^\w])" + re.escape(alias) + r"(?:$|\s|[^\w])"
-                if re.search(pattern, lower, re.IGNORECASE):
+                if self._alias_in_text(alias, lower):
                     crop = self.db.query(Crop).filter(Crop.name.ilike(f"%{canonical}%")).first()
                     if crop:
                         return canonical, crop
 
         db_crops = self.db.query(Crop).all()
         for c in db_crops:
-            if c.name.lower() in lower or (c.hindi_name and c.hindi_name.lower() in lower):
+            parts = [p.strip() for p in re.split(r"[/()]", f"{c.name} {c.hindi_name or ''}") if len(p.strip()) >= 2]
+            if any(self._alias_in_text(part, lower) for part in parts):
                 return c.name, c
 
-        # Contextual carry-over from conversation memory
         if "last_crop_id" in context:
             c = self.db.query(Crop).filter(Crop.id == context["last_crop_id"]).first()
             if c:
@@ -287,15 +612,18 @@ class AgriculturalVoiceAssistantService:
         lower = text.lower()
         for canonical, aliases in MARKET_ALIASES.items():
             for alias in aliases:
-                pattern = r"(?:^|\s|[^\w])" + re.escape(alias) + r"(?:$|\s|[^\w])"
-                if re.search(pattern, lower, re.IGNORECASE):
-                    market = self.db.query(Market).filter(Market.name.ilike(f"%{canonical}%")).first()
+                if self._alias_in_text(alias, lower):
+                    search_terms = [canonical] + (["Nasik"] if canonical == "Nashik" else [])
+                    conds = [Market.name.ilike(f"%{t}%") for t in search_terms]
+                    market = self.db.query(Market).filter(or_(*conds)).first()
                     if market:
                         return canonical, market
 
         db_markets = self.db.query(Market).all()
         for m in db_markets:
-            if m.name.lower() in lower or m.district.lower() in lower:
+            if "testmarket" in m.name.lower():
+                continue
+            if self._alias_in_text(m.name, lower) or self._alias_in_text(m.district, lower):
                 return m.name, m
 
         if "last_market_id" in context:
@@ -340,6 +668,8 @@ class AgriculturalVoiceAssistantService:
         context: Dict[str, Any],
         crop_obj: Optional[Crop],
         market_obj: Optional[Market],
+        has_explicit_crop: bool = False,
+        has_explicit_market: bool = False,
     ) -> str:
         lower = text.lower()
 
@@ -382,17 +712,21 @@ class AgriculturalVoiceAssistantService:
         ]):
             return "PRICE_TREND"
 
-        # Latest price intent requires explicit price-related vocabulary (not just "today")
+        # Latest price intent requires explicit price-related vocabulary
         if any(w in lower for w in [
             "price", "prices", "rate", "rates", "bhav", "daam", "kitna",
             "भाव", "दाम", "दर", "ताजा भाव", "ताज़ा भाव", "today's price", "todays price",
             "का भाव", "के भाव", "भाव क्या", "उपलब्ध भाव", "नया उपलब्ध भाव", "available price", "latest available"
-        ]) or (crop_obj and any(w in lower for w in ["what is", "क्या है", "कितना है", "बताओ", "tell me"])):
+        ]) or (has_explicit_crop and any(w in lower for w in ["what is", "क्या है", "कितना है", "बताओ", "tell me"])):
             return "LATEST_PRICE"
 
-        # Elliptical Follow-Up Intent Inheritance (e.g. "और जयपुर में?", "and in Jaipur?", "what about Onion?")
+        # Follow-up intent inheritance (elliptical or short crop/mandi switches when prior intent exists)
         if context.get("last_intent"):
-            if any(lower.startswith(prefix) for prefix in ["और ", "and ", "what about", "how about"]) or (market_obj and not crop_obj):
+            if (
+                any(lower.startswith(prefix) for prefix in ["और ", "and ", "what about", "how about", "aur "])
+                or (has_explicit_market and not has_explicit_crop)
+                or (has_explicit_crop and len(lower.split()) <= 5)
+            ):
                 return context["last_intent"]
 
         return "UNSUPPORTED"
@@ -439,18 +773,21 @@ class AgriculturalVoiceAssistantService:
 
         pr, c_name, m_name, m_state = record
         dt_str = pr.observation_date.strftime("%d-%m-%Y")
+        is_historical_old = (date.today() - pr.observation_date).days > 7
 
         if lang == "hi":
+            hist_note = " (ऐतिहासिक रिकॉर्ड — आज का लाइव भाव उपलब्ध नहीं)" if is_historical_old else ""
             answer = (
                 f"डेटाबेस में दर्ज रिकॉर्ड के अनुसार, सबसे अधिक भाव {c_name} का "
                 f"{m_name} मंडी ({m_state}) में ₹{int(pr.modal_price):,} प्रति क्विंटल दर्ज हुआ था। "
-                f"यह जानकारी {dt_str} के नीलामी सौदे पर आधारित है।"
+                f"यह जानकारी {dt_str} के नीलामी सौदे पर आधारित है{hist_note}।"
             )
             follow_up = f"क्या आप {c_name} के लिए अन्य नजदीकी मंडियों की तुलना देखना चाहते हैं?"
         else:
+            hist_note = " (historical record — live auction data for today is not available)" if is_historical_old else ""
             answer = (
                 f"According to verified records, the highest modal price recorded is for {c_name} at "
-                f"{m_name} mandi ({m_state}) at ₹{int(pr.modal_price):,} per quintal, observed on {dt_str}."
+                f"{m_name} mandi ({m_state}) at ₹{int(pr.modal_price):,} per quintal, observed on {dt_str}{hist_note}."
             )
             follow_up = f"Would you like to compare transport costs for {c_name} across other mandis?"
 
@@ -466,6 +803,8 @@ class AgriculturalVoiceAssistantService:
                 "modal_price": pr.modal_price,
                 "unit": pr.price_unit,
                 "date": dt_str,
+                "iso_date": pr.observation_date.isoformat(),
+                "is_historical": True,
             },
             follow_up_prompt=follow_up,
             clarification_needed=False,
@@ -479,6 +818,7 @@ class AgriculturalVoiceAssistantService:
         raw_query: str = "",
         user_location: Optional[Dict[str, Any]] = None,
         is_near_me: bool = False,
+        variety_filter: Optional[str] = None,
     ) -> AssistantQueryResponse:
         if not crop:
             ans = (
@@ -498,29 +838,47 @@ class AgriculturalVoiceAssistantService:
             market = self._find_nearest_market(crop.id, user_location)
 
         # Mandatory clarification check:
-        # If no market is specified AND query is not asking for platform-wide available/latest available
         is_asking_available_general = any(w in raw_query.lower() for w in [
             "available", "uplabdh", "उपलब्ध", "overall", "across"
         ])
         if not market and not is_asking_available_general:
             loc_name = user_location.get("city") or user_location.get("region") if user_location else None
             nearest_m = self._find_nearest_market(crop.id, user_location) if user_location else None
+            # Build truthful list of actual mandis carrying this crop
+            valid_mandi_names = [
+                r[0]
+                for r in self.db.query(Market.name)
+                .join(PriceRecord, PriceRecord.market_id == Market.id)
+                .filter(PriceRecord.crop_id == crop.id)
+                .distinct()
+                .limit(4)
+                .all()
+            ]
+            example_mandis = ", ".join(valid_mandi_names) if valid_mandi_names else "Azadpur, Karnal, Kota"
+
             if loc_name and nearest_m:
                 if lang == "hi":
-                    ans = f"आप {crop.name} का भाव अपनी नजदीकी {nearest_m.name} मंडी ({nearest_m.state}) में देखना चाहते हैं, या किसी अन्य विशिष्ट मंडी (जैसे आजादपुर, करनाल, कोटा) का?"
+                    ans = (
+                        f"आप {crop.name} का भाव अपनी नजदीकी {nearest_m.name} मंडी ({nearest_m.state}) में देखना चाहते हैं, "
+                        f"या किसी अन्य विशिष्ट मंडी (जैसे {example_mandis}) का?"
+                    )
                 else:
-                    ans = f"Would you like the {crop.name} price in your nearest mandi ({nearest_m.name}, {nearest_m.state}), or a specific mandi (e.g., Azadpur, Karnal, Kota)?"
+                    ans = (
+                        f"Would you like the {crop.name} price in your nearest mandi ({nearest_m.name}, {nearest_m.state}), "
+                        f"or a specific mandi (e.g., {example_mandis})?"
+                    )
             else:
                 if lang == "hi":
-                    ans = f"आप किस मंडी (जैसे आजादपुर, करनाल, कोटा, नासिक) के लिए {crop.name} का भाव जानना चाहते हैं?"
+                    ans = f"आप किस मंडी (जैसे {example_mandis}) के लिए {crop.name} का भाव जानना चाहते हैं?"
                 else:
-                    ans = f"Which mandi would you like to check the {crop.name} price for? (e.g., Azadpur, Karnal, Kota, Nasik)"
+                    ans = f"Which mandi would you like to check the {crop.name} price for? (e.g., {example_mandis})"
 
             return AssistantQueryResponse(
                 intent="LATEST_PRICE",
                 answer=ans,
                 response_language=lang,
                 crop_name=crop.name,
+                data={"nearest_market_id": nearest_m.id} if (loc_name and nearest_m) else {},
                 clarification_needed=True,
             )
 
@@ -531,14 +889,26 @@ class AgriculturalVoiceAssistantService:
         )
         if market:
             query = query.filter(PriceRecord.market_id == market.id)
+        if variety_filter:
+            query = query.filter(PriceRecord.variety.ilike(f"%{variety_filter}%"))
 
         record = query.order_by(desc(PriceRecord.observation_date)).first()
         if not record:
+            valid_mandis = [
+                r[0]
+                for r in self.db.query(Market.name)
+                .join(PriceRecord, PriceRecord.market_id == Market.id)
+                .filter(PriceRecord.crop_id == crop.id)
+                .distinct()
+                .all()
+            ]
+            avail_note_hi = f" उपलब्ध मंडियां: {', '.join(valid_mandis)}।" if valid_mandis else ""
+            avail_note_en = f" Recorded mandis for {crop.name}: {', '.join(valid_mandis)}." if valid_mandis else ""
             m_txt = f"{market.name} मंडी में " if market else ""
             ans = (
-                f"{m_txt}{crop.name} के लिए कोई हालिया मूल्य रिकॉर्ड उपलब्ध नहीं है।"
+                f"{m_txt}{crop.name} के लिए डेटाबेस में कोई मूल्य रिकॉर्ड उपलब्ध नहीं है।{avail_note_hi}"
                 if lang == "hi"
-                else f"No recent price observation found for {crop.name}{f' at {market.name}' if market else ''}."
+                else f"No price records are available for {crop.name}{f' at {market.name}' if market else ''} in the dataset.{avail_note_en}"
             )
             return AssistantQueryResponse(
                 intent="LATEST_PRICE",
@@ -551,20 +921,35 @@ class AgriculturalVoiceAssistantService:
 
         pr, m_name, m_state = record
         dt_str = pr.observation_date.strftime("%d-%m-%Y")
+        is_historical_old = (date.today() - pr.observation_date).days > 7
 
         if lang == "hi":
-            answer = (
-                f"{m_name} मंडी ({m_state}) में {crop.name} का नवीनतम मोडल भाव ₹{int(pr.modal_price):,} प्रति क्विंटल दर्ज हुआ था। "
-                f"नीलामी में न्यूनतम भाव ₹{int(pr.min_price):,} और अधिकतम भाव ₹{int(pr.max_price):,} रहा। "
-                f"यह जानकारी {dt_str} के रिकॉर्ड पर आधारित है।"
-            )
+            if is_historical_old:
+                answer = (
+                    f"{m_name} मंडी ({m_state}) में आज का लाइव भाव उपलब्ध नहीं है; डेटाबेस में {crop.name} का अंतिम ऐतिहासिक मोडल भाव "
+                    f"₹{int(pr.modal_price):,} प्रति क्विंटल दर्ज हुआ था (न्यूनतम: ₹{int(pr.min_price):,}, अधिकतम: ₹{int(pr.max_price):,})। "
+                    f"यह जानकारी {dt_str} के ऐतिहासिक रिकॉर्ड पर आधारित है।"
+                )
+            else:
+                answer = (
+                    f"{m_name} मंडी ({m_state}) में {crop.name} का नवीनतम दर्ज मोडल भाव ₹{int(pr.modal_price):,} प्रति क्विंटल रहा। "
+                    f"नीलामी में न्यूनतम भाव ₹{int(pr.min_price):,} और अधिकतम भाव ₹{int(pr.max_price):,} था। "
+                    f"यह जानकारी {dt_str} के रिकॉर्ड पर आधारित है।"
+                )
             follow_up = f"क्या आप जानना चाहते हैं कि {crop.name} बेचने पर किस मंडी में सबसे अधिक शुद्ध कमाई होगी?"
         else:
-            answer = (
-                f"At {m_name} mandi ({m_state}), the latest recorded modal price of {crop.name} is "
-                f"₹{int(pr.modal_price):,} per quintal (range: ₹{int(pr.min_price):,} – ₹{int(pr.max_price):,}). "
-                f"This transaction was observed on {dt_str}."
-            )
+            if is_historical_old:
+                answer = (
+                    f"At {m_name} mandi ({m_state}), live price data for today is not available; the latest historical recorded "
+                    f"modal price of {crop.name} is ₹{int(pr.modal_price):,} per quintal (range: ₹{int(pr.min_price):,} – ₹{int(pr.max_price):,}). "
+                    f"This historical record was observed on {dt_str}."
+                )
+            else:
+                answer = (
+                    f"At {m_name} mandi ({m_state}), the latest recorded modal price of {crop.name} is "
+                    f"₹{int(pr.modal_price):,} per quintal (range: ₹{int(pr.min_price):,} – ₹{int(pr.max_price):,}). "
+                    f"This transaction was observed on {dt_str}."
+                )
             follow_up = f"Would you like to calculate net returns for selling {crop.name} across nearby mandis?"
 
         return AssistantQueryResponse(
@@ -580,6 +965,8 @@ class AgriculturalVoiceAssistantService:
                 "min_price": pr.min_price,
                 "max_price": pr.max_price,
                 "date": dt_str,
+                "iso_date": pr.observation_date.isoformat(),
+                "is_historical": True,
             },
             follow_up_prompt=follow_up,
             clarification_needed=False,
@@ -792,11 +1179,26 @@ class AgriculturalVoiceAssistantService:
             )
             return AssistantQueryResponse(intent="PRICE_FORECAST", answer=ans, response_language=lang, crop_name=crop.name)
 
+        record_count = (
+            self.db.query(PriceRecord)
+            .filter(PriceRecord.crop_id == crop.id, PriceRecord.market_id == market.id)
+            .count()
+        )
+        if record_count < 40:
+            ans = (
+                f"{market.name} मंडी में {crop.name} के लिए पूर्वानुमान मॉडल चलाने हेतु पर्याप्त ऐतिहासिक रिकॉर्ड उपलब्ध नहीं हैं "
+                f"(उपलब्ध रिकॉर्ड: {record_count}, न्यूनतम आवश्यक: 40)।"
+                if lang == "hi"
+                else f"Insufficient historical records exist for {crop.name} at {market.name} to run the forecasting model "
+                     f"(available: {record_count}, minimum required: 40)."
+            )
+            return AssistantQueryResponse(intent="PRICE_FORECAST", answer=ans, response_language=lang, crop_name=crop.name, market_name=market.name)
+
         is_supp, _, _ = self.forecast_service.is_series_supported(crop, market)
         if not is_supp:
             ans = (
-                f"{market.name} मंडी में {crop.name} के लिए अभी मशीन लर्निंग मॉडल सेव नहीं है। "
-                f"आप 'मूल्य पूर्वानुमान' पेज पर जाकर इस सीरीज के लिए मॉडल ट्रेन कर सकते हैं।"
+                f"{market.name} मंडी में {crop.name} के लिए अभी प्रशिक्षित मशीन लर्निंग मॉडल सेव नहीं है। "
+                f"आप 'अनुमानित भाव' पेज पर जाकर इस सीरीज के लिए मॉडल ट्रेन कर सकते हैं।"
                 if lang == "hi"
                 else f"No trained ML forecasting model is currently saved for {crop.name} at {market.name}. "
                      f"You can trigger training from the Price Forecasts page."
@@ -815,17 +1217,17 @@ class AgriculturalVoiceAssistantService:
 
             if lang == "hi":
                 answer = (
-                    f"मशीन लर्निंग मॉडल के अनुसार, {target_pt.market_name} मंडी में {crop.name} का "
+                    f"मशीन लर्निंग पूर्वानुमान (अनुमान, वास्तविक नीलामी भाव नहीं) के अनुसार, {target_pt.market_name} मंडी में {crop.name} का "
                     f"{tgt_dt} तक अनुमानित भाव ₹{pred_p:,} प्रति क्विंटल रहने की संभावना है "
                     f"(95% विश्वास दायरा: ₹{lower_b:,} से ₹{upper_b:,})। "
-                    f"यह पूर्वानुमान ऐतिहासिक रुझानों पर आधारित है और बाजार आवक के अनुसार बदल सकता है।"
+                    f"यह ऐतिहासिक रुझानों पर आधारित सांख्यिकीय पूर्वानुमान है।"
                 )
                 follow_up = f"क्या आप {crop.name} के लिए आगामी 14-दिनों का आउटलुक देखना चाहते हैं?"
             else:
                 answer = (
-                    f"According to the ML model, the projected modal price of {crop.name} at {target_pt.market_name} "
+                    f"According to the ML forecast model (an algorithmic projection, not an observed price), the projected modal price of {crop.name} at {target_pt.market_name} "
                     f"by {tgt_dt} is ₹{pred_p:,} per quintal (95% confidence interval: ₹{lower_b:,} – ₹{upper_b:,}). "
-                    f"Please note this is an algorithmic projection based on past Agmarknet arrivals."
+                    f"This estimate is derived from historical Agmarknet patterns."
                 )
                 follow_up = f"Would you like to review the 14-day outlook for {crop.name}?"
 
@@ -838,9 +1240,11 @@ class AgriculturalVoiceAssistantService:
                 data={
                     "predicted_price": pred_p,
                     "target_date": tgt_dt,
+                    "iso_date": target_pt.forecast_date.isoformat(),
                     "confidence_lower": lower_b,
                     "confidence_upper": upper_b,
                     "horizon_days": horizon,
+                    "is_forecast": True,
                 },
                 follow_up_prompt=follow_up,
                 clarification_needed=False,
@@ -874,7 +1278,15 @@ class AgriculturalVoiceAssistantService:
 
         try:
             anom_res = self.anomaly_service.detect_anomalies(crop.id, market.id)
-            risk_res = self.risk_service.calculate_market_risk(crop.id, market.id)
+            risk_res = self.risk_service.evaluate_market_risk(crop.id, market.id)
+
+            if risk_res.status == "insufficient_data" and anom_res.status == "insufficient_baseline":
+                ans = (
+                    f"{market.name} मंडी में {crop.name} के लिए जोखिम और विसंगति विश्लेषण हेतु पर्याप्त ऐतिहासिक रिकॉर्ड उपलब्ध नहीं हैं ({risk_res.observations_count} रिकॉर्ड मिले)।"
+                    if lang == "hi"
+                    else f"Insufficient historical records ({risk_res.observations_count} found) to evaluate risk or price anomalies for {crop.name} at {market.name}."
+                )
+                return AssistantQueryResponse(intent="ANOMALY_RISK", answer=ans, response_language=lang, crop_name=crop.name, market_name=market.name)
 
             if anom_res.anomalies_detected_count > 0:
                 top_anom = anom_res.anomalies[0]

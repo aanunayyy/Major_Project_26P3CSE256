@@ -20,6 +20,10 @@ from app.schemas.forecast import PriceForecastResponse, ForecastBatchResponse
 logger = logging.getLogger(__name__)
 
 
+class InsufficientDataError(ValueError):
+    """Raised when a crop-market-variety series lacks sufficient historical observations."""
+
+
 class MandiPriceForecastingService:
     """
     Forecasting service for supported crop-mandi combinations.
@@ -31,14 +35,37 @@ class MandiPriceForecastingService:
         self.db = db
         self.model_dir = Path(model_dir or settings.MODEL_DIR)
 
-    def is_series_supported(self, crop: Crop, market: Market) -> Tuple[bool, Optional[Path], Optional[Path]]:
-        """Checks if a persisted model artifact exists for given crop and market."""
+    def is_series_supported(
+        self,
+        crop: Crop,
+        market: Market,
+        variety: Optional[str] = None,
+    ) -> Tuple[bool, Optional[Path], Optional[Path]]:
+        """Checks if a persisted model artifact exists for given crop, market, and optional variety."""
         crop_slug = slugify(crop.name)
         market_slug = slugify(market.name)
+        clean_variety = variety.strip() if variety and variety.strip() and variety.strip().lower() != "all" else None
+
+        if clean_variety:
+            v_slug = slugify(clean_variety)
+            v_model = self.model_dir / f"{crop_slug}_{market_slug}__{v_slug}_model.joblib"
+            v_meta = self.model_dir / f"{crop_slug}_{market_slug}__{v_slug}_meta.json"
+            if v_model.is_file() and v_meta.is_file():
+                return True, v_model, v_meta
+
         model_path = self.model_dir / f"{crop_slug}_{market_slug}_model.joblib"
         meta_path = self.model_dir / f"{crop_slug}_{market_slug}_meta.json"
 
         if model_path.is_file() and meta_path.is_file():
+            if clean_variety:
+                try:
+                    with open(meta_path, "r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                    meta_var = (meta.get("variety") or "").strip().lower()
+                    if meta_var and meta_var != clean_variety.lower():
+                        return False, None, None
+                except Exception:
+                    return False, None, None
             return True, model_path, meta_path
         return False, None, None
 
@@ -48,6 +75,7 @@ class MandiPriceForecastingService:
         market_id: int,
         horizon_days: int = 7,
         persist_to_db: bool = True,
+        variety: Optional[str] = None,
     ) -> ForecastBatchResponse:
         """
         Generates forward predictions for horizon_days days.
@@ -61,27 +89,33 @@ class MandiPriceForecastingService:
         if not market:
             raise ValueError(f"Market with ID {market_id} not found.")
 
-        # Check model availability
-        supported, model_path, meta_path = self.is_series_supported(crop, market)
-        if not supported:
-            # Check if there is enough data in DB to train on the fly, or raise informative error
-            count = (
-                self.db.query(PriceRecord)
-                .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
-                .count()
+        clean_variety = variety.strip() if variety and variety.strip() and variety.strip().lower() != "all" else None
+
+        count_query = self.db.query(PriceRecord).filter(
+            PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id
+        )
+        if clean_variety:
+            count_query = count_query.filter(PriceRecord.variety.ilike(clean_variety))
+        count = count_query.count()
+
+        if clean_variety and count == 0:
+            raise InsufficientDataError(
+                f"No historical price records found for '{crop.name}' ({clean_variety}) at '{market.name}'."
             )
+
+        # Check model availability
+        supported, model_path, meta_path = self.is_series_supported(crop, market, variety=clean_variety)
+        if not supported:
             if count >= 40:
-                # Auto-train and retry
                 from app.ml.trainer import PriceModelTrainer
                 trainer = PriceModelTrainer(self.db, model_dir=str(self.model_dir))
-                trainer.train_and_evaluate(crop_id, market_id, horizon_days=horizon_days)
-                supported, model_path, meta_path = self.is_series_supported(crop, market)
+                trainer.train_and_evaluate(crop_id, market_id, variety=clean_variety, horizon_days=horizon_days)
+                supported, model_path, meta_path = self.is_series_supported(crop, market, variety=clean_variety)
 
             if not supported:
-                raise ValueError(
-                    f"No trained forecasting model found for '{crop.name}' at '{market.name}'. "
-                    f"Available historical records: {count} (minimum 40 required to train). "
-                    f"Please run model training first via POST /api/admin/models/train."
+                raise InsufficientDataError(
+                    f"Insufficient historical data for '{crop.name}'{f' ({clean_variety})' if clean_variety else ''} at '{market.name}'. "
+                    f"Available historical records: {count} (minimum 40 required to generate reliable forecasts)."
                 )
 
         # Load model and metadata (auto-retrain cleanly if binary artifact is incompatible across platforms)
@@ -91,7 +125,8 @@ class MandiPriceForecastingService:
             logger.warning("Failed loading %s (%s); retraining series cleanly...", model_path.name, load_err)
             from app.ml.trainer import PriceModelTrainer
             trainer = PriceModelTrainer(self.db, model_dir=str(self.model_dir))
-            trainer.train_and_evaluate(crop_id, market_id, horizon_days=horizon_days)
+            trainer.train_and_evaluate(crop_id, market_id, variety=clean_variety, horizon_days=horizon_days)
+            supported, model_path, meta_path = self.is_series_supported(crop, market, variety=clean_variety)
             model = joblib.load(model_path)
 
         with open(meta_path, "r", encoding="utf-8") as f:
@@ -100,19 +135,30 @@ class MandiPriceForecastingService:
         test_rmse = metadata.get("rmse", 50.0)
         model_name = metadata.get("model_name", "HistGradientBoostingRegressor")
         model_version = metadata.get("model_version", "v1.0")
+        target_variety = clean_variety or metadata.get("variety")
 
-        # Fetch recent historical price records for autoregressive seed
-        recent_records = (
-            self.db.query(PriceRecord)
-            .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
-            .order_by(PriceRecord.observation_date.desc())
-            .limit(30)
-            .all()
+        # Fetch recent historical price records strictly matching the model's variety
+        recent_query = self.db.query(PriceRecord).filter(
+            PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id
         )
+        if target_variety:
+            variety_records = (
+                recent_query.filter(PriceRecord.variety.ilike(target_variety))
+                .order_by(PriceRecord.observation_date.desc())
+                .limit(30)
+                .all()
+            )
+            if clean_variety or len(variety_records) >= 15:
+                recent_records = variety_records
+            else:
+                recent_records = recent_query.order_by(PriceRecord.observation_date.desc()).limit(30).all()
+        else:
+            recent_records = recent_query.order_by(PriceRecord.observation_date.desc()).limit(30).all()
 
         if len(recent_records) < 15:
-            raise ValueError(
-                f"Insufficient recent observations ({len(recent_records)}) to construct lag state for {crop.name}."
+            raise InsufficientDataError(
+                f"Insufficient recent observations ({len(recent_records)} found, minimum 15 required) to construct lag state for {crop.name}"
+                f"{f' ({target_variety})' if target_variety else ''} at {market.name}."
             )
 
         # Chronological order

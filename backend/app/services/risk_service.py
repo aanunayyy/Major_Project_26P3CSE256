@@ -1,6 +1,8 @@
 import logging
+from typing import Optional
 import numpy as np
 import pandas as pd
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.crop import Crop
@@ -26,6 +28,7 @@ class MarketRiskAnalysisService:
         crop_id: int,
         market_id: int,
         window_days: int = 30,
+        variety: Optional[str] = None,
     ) -> MarketRiskMetrics:
         crop = self.db.query(Crop).filter(Crop.id == crop_id).first()
         market = self.db.query(Market).filter(Market.id == market_id).first()
@@ -35,10 +38,20 @@ class MarketRiskAnalysisService:
         if not market:
             raise ValueError(f"Market #{market_id} not found.")
 
-        # Query recent chronological price observations
+        clean_variety = variety.strip() if isinstance(variety, str) and variety.strip() and variety.strip().lower() != "all" else None
+
+        # Query chronological daily prices; if a variety is specified, isolate to that variety.
+        # Otherwise aggregate same-day observations by date so coexisting varieties do not create artificial zig-zag variance.
+        daily_query = self.db.query(
+            PriceRecord.observation_date,
+            func.avg(PriceRecord.modal_price).label("avg_modal"),
+        ).filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
+
+        if clean_variety:
+            daily_query = daily_query.filter(PriceRecord.variety.ilike(clean_variety))
+
         records = (
-            self.db.query(PriceRecord)
-            .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
+            daily_query.group_by(PriceRecord.observation_date)
             .order_by(PriceRecord.observation_date.desc())
             .limit(window_days)
             .all()
@@ -77,8 +90,8 @@ class MarketRiskAnalysisService:
             )
 
         # Reverse to chronological order (oldest to newest)
-        records = sorted(records, key=lambda x: x.observation_date)
-        prices = np.array([r.modal_price for r in records], dtype=float)
+        records = sorted(records, key=lambda x: x[0])
+        prices = np.array([float(r[1]) for r in records], dtype=float)
 
         mean_price = float(np.mean(prices))
         std_price = float(np.std(prices))
@@ -126,10 +139,11 @@ class MarketRiskAnalysisService:
         else:
             uncertainty_label = "Holdout model evaluation not registered for this series"
 
+        change_str = f"{change_7d:+.2f}%" if change_7d is not None else "N/A"
         summary = (
             f"Over the last {len(records)} observations, modal price averaged ₹{mean_price:.2f}/Qtl "
             f"with a standard deviation of ₹{std_price:.2f}/Qtl (CV: {cv_pct}%). "
-            f"7-day price momentum is {momentum.lower()} ({change_7d:+.2f}% if change_7d else 'N/A')."
+            f"7-day price momentum is {momentum.lower()} ({change_str})."
         )
 
         min_p = round(float(np.min(prices)), 2)

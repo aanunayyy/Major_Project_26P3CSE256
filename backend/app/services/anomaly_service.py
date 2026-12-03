@@ -1,7 +1,8 @@
 import logging
-from typing import List
+from typing import List, Optional
 import numpy as np
 import pandas as pd
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.crop import Crop
@@ -27,6 +28,7 @@ class PriceAnomalyDetectionService:
         market_id: int,
         window_size: int = 21,
         z_threshold: float = 2.5,
+        variety: Optional[str] = None,
     ) -> AnomalyAnalysisResponse:
         crop = self.db.query(Crop).filter(Crop.id == crop_id).first()
         market = self.db.query(Market).filter(Market.id == market_id).first()
@@ -36,10 +38,20 @@ class PriceAnomalyDetectionService:
         if not market:
             raise ValueError(f"Market #{market_id} not found.")
 
-        # Fetch chronological price records
+        clean_variety = variety.strip() if isinstance(variety, str) and variety.strip() and variety.strip().lower() != "all" else None
+
+        # Fetch chronological daily modal prices (isolated by variety when specified,
+        # or daily averaged per date so coexisting varieties never trigger false interleaved spikes)
+        daily_query = self.db.query(
+            PriceRecord.observation_date,
+            func.avg(PriceRecord.modal_price).label("avg_modal"),
+        ).filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
+
+        if clean_variety:
+            daily_query = daily_query.filter(PriceRecord.variety.ilike(clean_variety))
+
         records = (
-            self.db.query(PriceRecord)
-            .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
+            daily_query.group_by(PriceRecord.observation_date)
             .order_by(PriceRecord.observation_date.asc())
             .all()
         )
@@ -66,8 +78,8 @@ class PriceAnomalyDetectionService:
 
         anomalies: List[AnomalyItem] = []
 
-        prices = [r.modal_price for r in records]
-        dates = [r.observation_date for r in records]
+        prices = [round(float(r[1]), 2) for r in records]
+        dates = [r[0] for r in records]
 
         # Rolling window MAD calculation
         for i in range(window_size, len(prices)):

@@ -26,38 +26,45 @@ import EmptyState from '../components/EmptyState';
 export default function PriceForecasts() {
   const { t, language, getCropName, formatCurrency, formatDate, formatNumber } = useLanguage();
   const [crops, setCrops] = useState([]);
+  const [varieties, setVarieties] = useState([]);
   const [markets, setMarkets] = useState([]);
   const [metrics, setMetrics] = useState([]);
   const [selectedCropId, setSelectedCropId] = useState('');
+  const [selectedVariety, setSelectedVariety] = useState('');
   const [selectedMarketId, setSelectedMarketId] = useState('');
   const [forecastHorizon, setForecastHorizon] = useState('7');
+
+  const [metadataLoaded, setMetadataLoaded] = useState(false);
+  const [filtersSyncedKey, setFiltersSyncedKey] = useState('');
+  const [optionsLoading, setOptionsLoading] = useState(false);
 
   const [forecastBatch, setForecastBatch] = useState(null);
   const [historyData, setHistoryData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [forecastLoading, setForecastLoading] = useState(false);
   const [trainLoading, setTrainLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // { type: 'insufficient' | 'technical', message: string } | null
 
-  // Load crops, markets, and trained model metrics
+  // 1. Load initial crops & model registry metrics
   useEffect(() => {
     async function loadData() {
       setLoading(true);
+      setError(null);
       try {
-        const [cropsRes, marketsRes, metricsRes] = await Promise.all([
+        const [cropsRes, metricsRes] = await Promise.all([
           api.getCrops(),
-          api.getMarkets(),
-          api.getModelMetrics(),
+          api.getModelMetrics(null, null, 200),
         ]);
-        setCrops(cropsRes);
-        setMarkets(marketsRes);
-        setMetrics(metricsRes);
+        setCrops(cropsRes || []);
+        setMetrics(metricsRes || []);
 
-        if (cropsRes.length > 0 && !selectedCropId) setSelectedCropId(String(cropsRes[0].id));
-        if (marketsRes.length > 0 && !selectedMarketId) setSelectedMarketId(String(marketsRes[0].id));
+        if (cropsRes && cropsRes.length > 0 && !selectedCropId) {
+          setSelectedCropId(String(cropsRes[0].id));
+        }
+        setMetadataLoaded(true);
       } catch (err) {
         console.error('Failed to load forecast page data:', err);
-        setError(t.common.error);
+        setError({ type: 'technical', message: err.message || t.common.error });
       } finally {
         setLoading(false);
       }
@@ -65,30 +72,93 @@ export default function PriceForecasts() {
     loadData();
   }, [t.common.error]);
 
-  // Fetch forecast and historical prices when pair changes
+  // 2. Sync dependent Varieties and Mandis whenever Commodity or Variety changes
+  useEffect(() => {
+    if (!metadataLoaded || !selectedCropId) return;
+    let cancelled = false;
+
+    async function syncCropOptions() {
+      setOptionsLoading(true);
+      try {
+        const varsRes = await api.getCropVarieties(selectedCropId).catch(() => []);
+        if (cancelled) return;
+        const cleanVars = varsRes || [];
+        setVarieties(cleanVars);
+
+        const nextVariety = selectedVariety && cleanVars.includes(selectedVariety) ? selectedVariety : '';
+        if (nextVariety !== selectedVariety) {
+          setSelectedVariety(nextVariety);
+        }
+
+        const mktsRes = await api.getMarkets({
+          crop_id: selectedCropId,
+          variety: nextVariety || undefined,
+        });
+        if (cancelled) return;
+        const cleanMarkets = mktsRes || [];
+        setMarkets(cleanMarkets);
+
+        const nextMarketId =
+          selectedMarketId && cleanMarkets.some((m) => String(m.id) === String(selectedMarketId))
+            ? String(selectedMarketId)
+            : cleanMarkets.length > 0
+            ? String(cleanMarkets[0].id)
+            : '';
+
+        if (nextMarketId !== selectedMarketId) {
+          setSelectedMarketId(nextMarketId);
+        }
+
+        setFiltersSyncedKey(`${selectedCropId}|${nextVariety}|${nextMarketId}`);
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load dependent options for forecast:', err);
+          setMarkets([]);
+          setSelectedMarketId('');
+          setError({ type: 'technical', message: err.message || t.common.error });
+        }
+      } finally {
+        if (!cancelled) {
+          setOptionsLoading(false);
+        }
+      }
+    }
+
+    syncCropOptions();
+    return () => {
+      cancelled = true;
+    };
+  }, [metadataLoaded, selectedCropId, selectedVariety]);
+
+  const currentFilterKey = `${selectedCropId}|${selectedVariety}|${selectedMarketId}`;
+
+  // 3. Fetch forecast and historical prices once filters are synchronized
   const fetchForecastAndHistory = async () => {
-    if (!selectedCropId || !selectedMarketId) return;
+    if (!selectedCropId) return;
+    if (!selectedMarketId) {
+      setForecastBatch(null);
+      setHistoryData([]);
+      setError({ type: 'insufficient', message: t.forecasts.insufficientDataNoMandis });
+      return;
+    }
+
     setForecastLoading(true);
     setError(null);
     try {
+      const activeVariety = selectedVariety || null;
       const [forecastRes, trendsRes] = await Promise.allSettled([
         api.getForecast(
           Number(selectedCropId),
           Number(selectedMarketId),
-          Number(forecastHorizon)
+          Number(forecastHorizon),
+          activeVariety
         ),
         api.getPriceTrends({
           crop_id: Number(selectedCropId),
           market_id: Number(selectedMarketId),
+          variety: activeVariety || undefined,
         }),
       ]);
-
-      if (forecastRes.status === 'fulfilled') {
-        setForecastBatch(forecastRes.value);
-      } else {
-        setForecastBatch(null);
-        setError(forecastRes.reason?.message || 'Forecast not available for this series.');
-      }
 
       if (trendsRes.status === 'fulfilled') {
         const sorted = (trendsRes.value?.trends || trendsRes.value || []).slice(-45);
@@ -96,18 +166,42 @@ export default function PriceForecasts() {
       } else {
         setHistoryData([]);
       }
+
+      if (forecastRes.status === 'fulfilled') {
+        setForecastBatch(forecastRes.value);
+        // Refresh registry metrics if a newly selected variety auto-trained cleanly
+        api.getModelMetrics(null, null, 200)
+          .then((mRes) => mRes && setMetrics(mRes))
+          .catch(() => {});
+      } else {
+        setForecastBatch(null);
+        const reason = forecastRes.reason;
+        const msg = reason?.message || 'Forecast not available for this series.';
+        const isInsufficient =
+          reason?.status === 422 ||
+          /insufficient|no historical|minimum \d+ required/i.test(msg);
+        setError({
+          type: isInsufficient ? 'insufficient' : 'technical',
+          message: msg,
+        });
+      }
     } catch (err) {
       console.error(err);
       setForecastBatch(null);
-      setError(err.message || 'Forecast retrieval encountered an error.');
+      setHistoryData([]);
+      setError({
+        type: err?.status === 422 ? 'insufficient' : 'technical',
+        message: err.message || 'Forecast retrieval encountered an error.',
+      });
     } finally {
       setForecastLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!metadataLoaded || !selectedCropId || filtersSyncedKey !== currentFilterKey) return;
     fetchForecastAndHistory();
-  }, [selectedCropId, selectedMarketId, forecastHorizon]);
+  }, [metadataLoaded, filtersSyncedKey, currentFilterKey, forecastHorizon]);
 
   // Train model on demand
   const handleTrainModel = async () => {
@@ -118,26 +212,56 @@ export default function PriceForecasts() {
       await api.triggerModelTrain({
         crop_id: Number(selectedCropId),
         market_id: Number(selectedMarketId),
+        variety: selectedVariety || undefined,
         horizon_days: Number(forecastHorizon),
       });
-      const updatedMetrics = await api.getModelMetrics();
+      const updatedMetrics = await api.getModelMetrics(null, null, 200);
       setMetrics(updatedMetrics);
       await fetchForecastAndHistory();
     } catch (err) {
-      setError(err.message || 'Training failed.');
+      const msg = err?.message || 'Training failed.';
+      const isInsufficient = /insufficient|at least 40/i.test(msg);
+      setError({
+        type: isInsufficient ? 'insufficient' : 'technical',
+        message: msg,
+      });
     } finally {
       setTrainLoading(false);
     }
   };
 
+  const handleCropChange = (newCropId) => {
+    setSelectedCropId(newCropId);
+    setSelectedVariety('');
+    setVarieties([]);
+    setForecastBatch(null);
+    setHistoryData([]);
+    setError(null);
+  };
+
+  const handleVarietyChange = (newVariety) => {
+    setSelectedVariety(newVariety);
+    setForecastBatch(null);
+    setHistoryData([]);
+    setError(null);
+  };
+
   const selectedCrop = crops.find((c) => String(c.id) === String(selectedCropId));
   const selectedMarket = markets.find((m) => String(m.id) === String(selectedMarketId));
 
-  const currentMetric = metrics.find(
-    (m) =>
-      (m.crop_id === Number(selectedCropId) || (selectedCrop && m.crop_name.toLowerCase() === selectedCrop.name.toLowerCase())) &&
-      (m.market_id === Number(selectedMarketId) || (selectedMarket && m.market_name.toLowerCase().includes(selectedMarket.name.toLowerCase())))
-  );
+  const currentMetric = metrics.find((m) => {
+    const cropMatches =
+      m.crop_id === Number(selectedCropId) ||
+      (selectedCrop && m.crop_name.toLowerCase() === selectedCrop.name.toLowerCase());
+    const marketMatches =
+      m.market_id === Number(selectedMarketId) ||
+      (selectedMarket && m.market_name.toLowerCase().includes(selectedMarket.name.toLowerCase()));
+    if (!cropMatches || !marketMatches) return false;
+    if (selectedVariety) {
+      return (m.features_used || '').toLowerCase().includes(`variety:${selectedVariety.toLowerCase()};`);
+    }
+    return true;
+  });
 
   const lastActualPrice = historyData.length > 0 ? historyData[historyData.length - 1].modal_price : null;
 
@@ -157,16 +281,16 @@ export default function PriceForecasts() {
         </p>
       </div>
 
-      {/* Control Panel: Select Commodity, Mandi, and Horizon */}
+      {/* Control Panel: Select Commodity, Variety, Mandi, and Horizon */}
       <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
               {t.common.commodity}:
             </label>
             <select
               value={selectedCropId}
-              onChange={(e) => setSelectedCropId(e.target.value)}
+              onChange={(e) => handleCropChange(e.target.value)}
               className="w-full min-h-[46px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition"
             >
               {crops.map((c) => (
@@ -179,18 +303,48 @@ export default function PriceForecasts() {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              {t.cropPrices.varietyFilter}:
+            </label>
+            <select
+              value={selectedVariety}
+              onChange={(e) => handleVarietyChange(e.target.value)}
+              disabled={!selectedCropId || optionsLoading}
+              className="w-full min-h-[46px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition disabled:opacity-60"
+            >
+              {varieties.length === 0 ? (
+                <option value="">{t.cropPrices.noVarieties}</option>
+              ) : (
+                <>
+                  <option value="">{t.cropPrices.allVarieties} ({varieties.length})</option>
+                  {varieties.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
               {t.common.market}:
             </label>
             <select
               value={selectedMarketId}
               onChange={(e) => setSelectedMarketId(e.target.value)}
-              className="w-full min-h-[46px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition"
+              disabled={optionsLoading}
+              className="w-full min-h-[46px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition disabled:opacity-60"
             >
-              {markets.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.state})
-                </option>
-              ))}
+              {markets.length === 0 ? (
+                <option value="">{t.common.emptyRecords}</option>
+              ) : (
+                markets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.state})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -217,7 +371,7 @@ export default function PriceForecasts() {
           </div>
           <button
             onClick={handleTrainModel}
-            disabled={trainLoading}
+            disabled={trainLoading || !selectedCropId || !selectedMarketId}
             className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 rounded-xl font-bold transition active:scale-95 disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${trainLoading ? 'animate-spin' : ''}`} />
@@ -226,13 +380,49 @@ export default function PriceForecasts() {
         </div>
       </div>
 
+      {/* Insufficient Data vs Technical Error Banner */}
+      {error && (
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            error.type === 'insufficient'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-rose-50 border-rose-200 text-rose-900'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className={`w-5 h-5 shrink-0 mt-0.5 ${
+                error.type === 'insufficient' ? 'text-amber-700' : 'text-rose-700'
+              }`}
+            />
+            <div>
+              <div className="font-bold">
+                {error.type === 'insufficient'
+                  ? t.forecasts.insufficientDataTitle
+                  : t.forecasts.errorTitle}
+              </div>
+              <p className="mt-0.5 leading-relaxed">{error.message}</p>
+            </div>
+          </div>
+          {error.type === 'technical' && selectedCropId && selectedMarketId && (
+            <button
+              onClick={fetchForecastAndHistory}
+              className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition self-start sm:self-auto"
+            >
+              {t.common.refresh}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Main Interactive Forecast & Historical Chart */}
       <div className="space-y-2">
         <PriceChart
           data={historyData}
           forecastData={forecastBatch?.forecasts || []}
-          cropName={selectedCrop?.name || ''}
+          cropName={selectedCrop ? `${selectedCrop.name}${selectedVariety ? ` — ${selectedVariety}` : ''}` : ''}
           marketName={selectedMarket?.name || ''}
+          hasSelection={Boolean(selectedCropId)}
         />
       </div>
 
@@ -355,7 +545,11 @@ export default function PriceForecasts() {
         </div>
       ) : (
         <div className="p-5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <span>{t.common.emptyDesc}</span>
+          <span>
+            {error?.type === 'insufficient'
+              ? error.message
+              : t.forecasts.noMetricYet}
+          </span>
         </div>
       )}
 
@@ -372,7 +566,7 @@ export default function PriceForecasts() {
                 {t('forecasts.scheduleSubtitle', {
                   crop: getCropName(forecastBatch.crop_name),
                   market: forecastBatch.market_name,
-                  date: formatDate(forecastBatch.generated_at),
+                  date: formatDate(forecastBatch.generated_at, language),
                 })}
               </p>
             </div>
@@ -403,7 +597,7 @@ export default function PriceForecasts() {
                     <tr key={i} className="hover:bg-slate-50/80 transition">
                       <td className="px-6 py-4 font-bold text-slate-900 flex items-center gap-2">
                         <Calendar className="w-4 h-4 text-slate-400" />
-                        {formatDate(f.forecast_date)}
+                        {formatDate(f.forecast_date, language)}
                       </td>
                       <td className="px-6 py-4 text-slate-700 font-medium">{getCropName(f.crop_name)}</td>
                       <td className="px-6 py-4 text-slate-700">{f.market_name}</td>

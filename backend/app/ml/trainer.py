@@ -57,8 +57,8 @@ class PriceModelTrainer:
         self.model_dir.mkdir(parents=True, exist_ok=True)
 
     def get_target_variety(self, crop_id: int, market_id: int, variety: Optional[str] = None) -> Optional[str]:
-        if variety:
-            return variety
+        if variety and variety.strip() and variety.strip().lower() != "all":
+            return variety.strip()
         dominant = (
             self.db.query(PriceRecord.variety, func.count(PriceRecord.id))
             .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
@@ -67,6 +67,31 @@ class PriceModelTrainer:
             .first()
         )
         return dominant[0] if dominant else None
+
+    def get_artifact_paths(
+        self,
+        crop_name: str,
+        market_name: str,
+        variety: Optional[str] = None,
+        dominant_variety: Optional[str] = None,
+    ) -> Tuple[Path, Path]:
+        crop_slug = slugify(crop_name)
+        market_slug = slugify(market_name)
+        use_variety_suffix = (
+            bool(variety and variety.strip() and variety.strip().lower() != "all")
+            and bool(dominant_variety)
+            and variety.strip().lower() != dominant_variety.strip().lower()
+        )
+        if use_variety_suffix:
+            variety_slug = slugify(variety)
+            return (
+                self.model_dir / f"{crop_slug}_{market_slug}__{variety_slug}_model.joblib",
+                self.model_dir / f"{crop_slug}_{market_slug}__{variety_slug}_meta.json",
+            )
+        return (
+            self.model_dir / f"{crop_slug}_{market_slug}_model.joblib",
+            self.model_dir / f"{crop_slug}_{market_slug}_meta.json",
+        )
 
     def fetch_series_data(self, crop_id: int, market_id: int, variety: Optional[str] = None) -> pd.DataFrame:
         """Fetch historical records for target crop and market sorted chronologically.
@@ -79,7 +104,7 @@ class PriceModelTrainer:
             .filter(PriceRecord.crop_id == crop_id, PriceRecord.market_id == market_id)
         )
         if target_variety:
-            query = query.filter(PriceRecord.variety == target_variety)
+            query = query.filter(PriceRecord.variety.ilike(target_variety))
 
         records = query.order_by(PriceRecord.observation_date.asc()).all()
         if not records:
@@ -115,6 +140,7 @@ class PriceModelTrainer:
         if not crop or not market:
             raise ValueError(f"Crop #{crop_id} or Market #{market_id} does not exist.")
 
+        dominant_variety = self.get_target_variety(crop_id, market_id, None)
         target_variety = self.get_target_variety(crop_id, market_id, variety)
         raw_df = self.fetch_series_data(crop_id, market_id, variety=target_variety)
         if len(raw_df) < 40:
@@ -170,13 +196,9 @@ class PriceModelTrainer:
         r2 = float(r2_score(y_test, y_pred))
 
         # 6. Save Model Artifact & Metadata
-        crop_slug = slugify(crop.name)
-        market_slug = slugify(market.name)
-        artifact_filename = f"{crop_slug}_{market_slug}_model.joblib"
-        meta_filename = f"{crop_slug}_{market_slug}_meta.json"
-
-        artifact_path = self.model_dir / artifact_filename
-        meta_path = self.model_dir / meta_filename
+        artifact_path, meta_path = self.get_artifact_paths(
+            crop.name, market.name, variety=target_variety, dominant_variety=dominant_variety
+        )
 
         joblib.dump(model, artifact_path)
 

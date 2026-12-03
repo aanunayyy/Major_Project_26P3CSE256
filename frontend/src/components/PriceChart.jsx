@@ -19,6 +19,7 @@ export default function PriceChart({
   forecastData = [],
   cropName,
   marketName,
+  hasSelection = false,
 }) {
   const { t, language, getCropName } = useLanguage();
   const hasActual = data && data.length > 0;
@@ -47,10 +48,10 @@ export default function PriceChart({
             <BarChart2 className="w-8 h-8" />
           </div>
           <h4 className="text-base font-bold text-slate-800 mb-1">
-            {t.chart.noDataTitle}
+            {hasSelection ? t.common.emptyRecords : t.chart.noDataTitle}
           </h4>
           <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
-            {t.chart.noDataDesc}
+            {hasSelection ? t.common.emptyDesc : t.chart.noDataDesc}
           </p>
         </div>
       </div>

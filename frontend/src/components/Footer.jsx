@@ -1,9 +1,9 @@
 import React from 'react';
-import { Sprout, ShieldCheck } from 'lucide-react';
+import { Sprout } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function Footer() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
 
   return (
     <footer className="bg-white border-t border-slate-200 mt-14 py-8">
@@ -18,9 +18,6 @@ export default function Footer() {
                 <span className="font-extrabold text-slate-900 text-base">
                   {t.footer.tagline}
                 </span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/60">
-                  {language === 'hi' ? 'चरण 5 सक्रिय' : 'Phase 5 Active'}
-                </span>
               </div>
               <p className="text-xs text-slate-500">
                 {t.footer.description}
@@ -29,11 +26,6 @@ export default function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1.5 text-emerald-900 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/80 font-bold">
-              <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              {t.footer.pipelineStatus}
-            </span>
-            <span className="hidden sm:inline text-slate-300">|</span>
             <span>FastAPI • React 18 • Vite • Tailwind • SQLite/PostgreSQL</span>
           </div>
         </div>

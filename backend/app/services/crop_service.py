@@ -34,15 +34,19 @@ def get_all_categories(db: Session) -> List[str]:
 
 
 def get_crop_varieties(db: Session, crop_id: int) -> List[str]:
-    """Retrieve distinct varieties recorded for a specific crop."""
+    """Retrieve distinct non-empty varieties recorded for a specific crop."""
     results = (
         db.query(PriceRecord.variety)
-        .filter(PriceRecord.crop_id == crop_id, PriceRecord.variety.isnot(None))
+        .filter(
+            PriceRecord.crop_id == crop_id,
+            PriceRecord.variety.isnot(None),
+            PriceRecord.variety != "",
+        )
         .distinct()
         .order_by(PriceRecord.variety.asc())
         .all()
     )
-    return [r[0] for r in results if r[0]]
+    return [r[0].strip() for r in results if r[0] and r[0].strip()]
 
 
 def create_crop(db: Session, crop_in: CropCreate) -> Crop:

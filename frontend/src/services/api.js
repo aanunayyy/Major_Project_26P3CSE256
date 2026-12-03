@@ -20,7 +20,7 @@ async function fetchJson(endpoint, options = {}) {
       } catch {
         // ignore json parse error
       }
-      throw new Error(errorDetail);
+      throw Object.assign(new Error(errorDetail), { status: response.status });
     }
 
     return await response.json();
@@ -38,10 +38,11 @@ export const api = {
   },
   getCropCategories: () => fetchJson('/crops/categories'),
   getCropVarieties: (cropId) => fetchJson(`/crops/${cropId}/varieties`),
-  getStates: (cropId = null, variety = null) => {
+  getStates: (cropId = null, variety = null, category = null) => {
     const query = new URLSearchParams();
     if (cropId) query.append('crop_id', cropId);
     if (variety) query.append('variety', variety);
+    if (category && category !== 'All') query.append('category', category);
     const qs = query.toString();
     return fetchJson(`/markets/states${qs ? `?${qs}` : ''}`);
   },
@@ -55,6 +56,7 @@ export const api = {
     if (filters.state) query.append('state', filters.state);
     if (filters.crop_id) query.append('crop_id', filters.crop_id);
     if (filters.variety) query.append('variety', filters.variety);
+    if (filters.category && filters.category !== 'All') query.append('category', filters.category);
     const qs = query.toString();
     return fetchJson(`/markets${qs ? `?${qs}` : ''}`);
   },
@@ -64,6 +66,8 @@ export const api = {
     if (filters.market_id) query.append('market_id', filters.market_id);
     if (filters.variety) query.append('variety', filters.variety);
     if (filters.state) query.append('state', filters.state);
+    if (filters.category && filters.category !== 'All') query.append('category', filters.category);
+    if (filters.search) query.append('search', filters.search);
     if (filters.start_date) query.append('start_date', filters.start_date);
     if (filters.end_date) query.append('end_date', filters.end_date);
     if (filters.sort_by) query.append('sort_by', filters.sort_by);
@@ -84,22 +88,27 @@ export const api = {
     const qs = query.toString();
     return fetchJson(`/prices/trends${qs ? `?${qs}` : ''}`);
   },
-  getForecast: (crop_id, market_id, horizon_days = 7) => {
+  getForecast: (crop_id, market_id, horizon_days = 7, variety = null) => {
     const query = new URLSearchParams({
       crop_id: String(crop_id),
       market_id: String(market_id),
       horizon_days: String(horizon_days),
     });
+    if (variety && variety !== 'all') {
+      query.append('variety', String(variety));
+    }
     return fetchJson(`/forecasts?${query.toString()}`);
   },
-  getModelMetrics: (crop_id = null, market_id = null) => {
+  getModelMetrics: (crop_id = null, market_id = null, limit = 200) => {
     const query = new URLSearchParams();
     if (crop_id) query.append('crop_id', String(crop_id));
     if (market_id) query.append('market_id', String(market_id));
+    if (limit) query.append('limit', String(limit));
     const qs = query.toString();
     return fetchJson(`/models/metrics${qs ? `?${qs}` : ''}`);
   },
   getInsightsSummary: () => fetchJson('/insights/summary'),
+  getAnalystInsights: () => fetchJson('/insights/analyst'),
   compareMarkets: (params = {}) => {
     const query = new URLSearchParams();
     if (params.crop_id) query.append('crop_id', String(params.crop_id));
@@ -128,21 +137,23 @@ export const api = {
     if (params.cost_per_km) query.append('cost_per_km', String(params.cost_per_km));
     return fetchJson(`/markets/opportunities?${query.toString()}`);
   },
-  getMarketRisk: (crop_id, market_id, window_days = 30) => {
+  getMarketRisk: (crop_id, market_id, window_days = 30, variety = null) => {
     const query = new URLSearchParams({
       crop_id: String(crop_id),
       market_id: String(market_id),
       window_days: String(window_days),
     });
+    if (variety && variety !== 'all') query.append('variety', String(variety));
     return fetchJson(`/markets/risk?${query.toString()}`);
   },
-  getPriceAnomalies: (crop_id, market_id, window_size = 21, z_threshold = 2.5) => {
+  getPriceAnomalies: (crop_id, market_id, window_size = 21, z_threshold = 2.5, variety = null) => {
     const query = new URLSearchParams({
       crop_id: String(crop_id),
       market_id: String(market_id),
       window_size: String(window_size),
       z_threshold: String(z_threshold),
     });
+    if (variety && variety !== 'all') query.append('variety', String(variety));
     return fetchJson(`/insights/anomalies?${query.toString()}`);
   },
   triggerDataImport: (payload = {}) =>

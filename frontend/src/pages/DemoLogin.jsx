@@ -42,8 +42,11 @@ export default function DemoLogin() {
 
     loginAsDemo(profile);
 
-    // If destination was requested, redirect there; otherwise redirect to role home
-    const targetPath = from || (isTargetAnalyst ? '/analyst' : '/');
+    // If an explicit non-root destination was requested (and permitted for the chosen role), redirect there;
+    // otherwise route Analyst users to /analyst and Farmers to /
+    const canUseRequestedFrom =
+      from && from !== '/' && !(from === '/analyst' && !isTargetAnalyst);
+    const targetPath = canUseRequestedFrom ? from : (isTargetAnalyst ? '/analyst' : '/');
     navigate(targetPath, { replace: true });
   };
 

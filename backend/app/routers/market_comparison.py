@@ -111,13 +111,17 @@ def get_market_risk(
     crop_id: int = Query(..., description="ID of the crop"),
     market_id: int = Query(..., description="ID of the market"),
     window_days: int = Query(30, ge=10, le=180, description="Observation history window in days"),
+    variety: Optional[str] = Query(None, description="Optional crop variety"),
     db: Session = Depends(get_db),
 ) -> MarketRiskMetrics:
     """
     Evaluate market price volatility, price momentum, and model uncertainty.
     """
     service = MarketRiskAnalysisService(db)
+    clean_variety = variety if isinstance(variety, str) else None
     try:
-        return service.evaluate_market_risk(crop_id=crop_id, market_id=market_id, window_days=window_days)
+        return service.evaluate_market_risk(
+            crop_id=crop_id, market_id=market_id, window_days=window_days, variety=clean_variety
+        )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

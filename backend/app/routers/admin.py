@@ -81,6 +81,7 @@ def trigger_model_training(
         return trainer.train_and_evaluate(
             crop_id=crop_id,
             market_id=market_id,
+            variety=request.variety,
             horizon_days=request.horizon_days,
             model_type=request.model_type,
         )

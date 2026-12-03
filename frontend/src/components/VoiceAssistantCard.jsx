@@ -19,9 +19,11 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { useLocation } from '../context/LocationContext';
 
 export default function VoiceAssistantCard({ isModal = false, onClose = null }) {
   const { t, language, formatDate, formatCurrency } = useLanguage();
+  const { location } = useLocation();
 
   const [sessionId, setSessionId] = useState(() => `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`);
   const [messages, setMessages] = useState([]);
@@ -90,10 +92,32 @@ export default function VoiceAssistantCard({ isModal = false, onClose = null }) 
     }
   };
 
+  // Stop active listening & clear stale recognition error if UI language changes
+  useEffect(() => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+  }, [language]);
+
+  const resolveMicErrorText = (errObj) => {
+    if (!errObj) return null;
+    if (errObj.type === 'notSupported') return t.voice.micNotSupported;
+    if (errObj.type === 'permission') return t.voice.micPermissionDenied;
+    if (errObj.type === 'noSpeech') return t.voice.noSpeechDetected;
+    if (errObj.type === 'generic') {
+      return errObj.detail
+        ? `${t.voice.voiceInputError} (${errObj.detail})`
+        : t.voice.voiceInputError;
+    }
+    return errObj;
+  };
+  const micErrorText = resolveMicErrorText(micError);
+
   // Toggle Microphone Listening
   const toggleListening = () => {
     if (!speechRecognitionSupported) {
-      setMicError(t.voice.micNotSupported);
+      setMicError({ type: 'notSupported' });
       return;
     }
 
@@ -145,11 +169,11 @@ export default function VoiceAssistantCard({ isModal = false, onClose = null }) 
       setIsListening(false);
       setInterimTranscript('');
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        setMicError(t.voice.micPermissionDenied);
+        setMicError({ type: 'permission' });
       } else if (event.error === 'no-speech') {
-        setMicError(t.voice.noSpeechDetected);
+        setMicError({ type: 'noSpeech' });
       } else {
-        setMicError(`Voice input error: ${event.error}`);
+        setMicError({ type: 'generic', detail: event.error });
       }
     };
 
@@ -189,6 +213,7 @@ export default function VoiceAssistantCard({ isModal = false, onClose = null }) 
         question: queryText,
         language_hint: language,
         session_id: sessionId,
+        context: location ? { location } : {},
       });
 
       const assistantMsg = {
@@ -424,11 +449,11 @@ export default function VoiceAssistantCard({ isModal = false, onClose = null }) 
       )}
 
       {/* 5. Error Message Banner */}
-      {micError && (
+      {micErrorText && (
         <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{micError}</span>
+            <span>{micErrorText}</span>
           </div>
           <button
             type="button"
@@ -521,21 +546,26 @@ export default function VoiceAssistantCard({ isModal = false, onClose = null }) 
                     {t.voice.cropLabel} {latestAssistantMessage.data.crop}
                   </span>
                 )}
-                {latestAssistantMessage.data.market && (
+                {(latestAssistantMessage.data.market || latestAssistantMessage.data.best_market) && (
                   <span className="px-2 py-0.5 bg-white text-slate-700 border border-slate-200 rounded-lg font-semibold flex items-center gap-1">
                     <Store className="w-3 h-3 text-slate-400" />
-                    {latestAssistantMessage.data.market}
+                    {latestAssistantMessage.data.market || latestAssistantMessage.data.best_market}
                   </span>
                 )}
-                {latestAssistantMessage.data.modal_price && (
+                {(latestAssistantMessage.data.modal_price || latestAssistantMessage.data.predicted_price) && (
                   <span className="px-2 py-0.5 bg-amber-50 text-amber-950 border border-amber-200 rounded-lg font-black">
-                    {formatCurrency(latestAssistantMessage.data.modal_price)} / {t.common.quintal}
+                    {formatCurrency(latestAssistantMessage.data.modal_price || latestAssistantMessage.data.predicted_price)} / {t.common.quintal}
                   </span>
                 )}
-                {latestAssistantMessage.data.observation_date && (
+                {(latestAssistantMessage.data.iso_date ||
+                  latestAssistantMessage.data.observation_date ||
+                  latestAssistantMessage.data.date ||
+                  latestAssistantMessage.data.target_date) && (
                   <span className="px-2 py-0.5 bg-white text-slate-600 border border-slate-200 rounded-lg flex items-center gap-1">
                     <Calendar className="w-3 h-3 text-slate-400" />
-                    {formatDate(latestAssistantMessage.data.observation_date)}
+                    {latestAssistantMessage.data.iso_date || latestAssistantMessage.data.observation_date
+                      ? formatDate(latestAssistantMessage.data.iso_date || latestAssistantMessage.data.observation_date, language)
+                      : (latestAssistantMessage.data.date || latestAssistantMessage.data.target_date)}
                   </span>
                 )}
               </div>

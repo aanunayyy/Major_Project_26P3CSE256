@@ -30,11 +30,13 @@ export default function Dashboard() {
 
   const [crops, setCrops] = useState([]);
   const [markets, setMarkets] = useState([]);
+  const [marketsCropId, setMarketsCropId] = useState('');
   const [summary, setSummary] = useState(null);
   const [trendData, setTrendData] = useState([]);
   const [forecasts, setForecasts] = useState([]);
   const [comparisonData, setComparisonData] = useState(null);
   const [anomalies, setAnomalies] = useState(null);
+  const [riskData, setRiskData] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [seriesLoading, setSeriesLoading] = useState(false);
@@ -45,23 +47,22 @@ export default function Dashboard() {
   const [selectedMarketId, setSelectedMarketId] = useState('');
   const [forecastHorizon, setForecastHorizon] = useState('7');
 
-  // 1. Initial metadata loading
+  // 1. Initial metadata loading (commodities & platform summary)
   useEffect(() => {
     async function initDashboard() {
       setLoading(true);
       setError(null);
       try {
-        const [cropsRes, marketsRes, summaryRes] = await Promise.all([
+        const [cropsRes, summaryRes] = await Promise.all([
           api.getCrops(),
-          api.getMarkets(),
           api.getInsightsSummary(),
         ]);
         setCrops(cropsRes);
-        setMarkets(marketsRes);
         setSummary(summaryRes);
 
-        if (cropsRes.length > 0) setSelectedCropId(String(cropsRes[0].id));
-        if (marketsRes.length > 0) setSelectedMarketId(String(marketsRes[0].id));
+        if (cropsRes.length > 0) {
+          setSelectedCropId(String(cropsRes[0].id));
+        }
       } catch (err) {
         console.error('Failed to load initial metadata:', err);
         setError(t.common.error);
@@ -72,56 +73,99 @@ export default function Dashboard() {
     initDashboard();
   }, [t.common.error]);
 
-  // 2. Load series, forecasts, comparison, and anomalies when filters change
+  // 2. Populate mandis that have genuine records for the selected commodity
   useEffect(() => {
-    async function loadSeriesData() {
+    let cancelled = false;
+    async function loadMarketsForCrop() {
       if (!selectedCropId) return;
+      try {
+        const validMarkets = await api.getMarkets({ crop_id: selectedCropId });
+        if (cancelled) return;
+        setMarkets(validMarkets);
+        setMarketsCropId(String(selectedCropId));
+        setSelectedMarketId((prev) => {
+          if (prev && validMarkets.some((m) => String(m.id) === String(prev))) {
+            return String(prev);
+          }
+          return validMarkets.length > 0 ? String(validMarkets[0].id) : '';
+        });
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load mandis for crop:', err);
+          setMarkets([]);
+          setMarketsCropId(String(selectedCropId));
+          setSelectedMarketId('');
+        }
+      }
+    }
+    loadMarketsForCrop();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCropId]);
+
+  // 3. Load series, forecasts, comparison, risk, and anomalies when filters are aligned
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSeriesData() {
+      if (!selectedCropId || String(marketsCropId) !== String(selectedCropId)) return;
       setSeriesLoading(true);
       try {
-        // Fetch trends
-        const trendsPromise = api.getPriceTrends({
-          crop_id: selectedCropId,
-          market_id: selectedMarketId || undefined,
-        });
+        if (!selectedMarketId) {
+          const [trendsRes, compareRes] = await Promise.all([
+            api.getPriceTrends({ crop_id: selectedCropId }).catch(() => ({ trends: [] })),
+            api.compareMarkets({
+              crop_id: selectedCropId,
+              quantity_quintals: 15.0,
+            }).catch(() => null),
+          ]);
+          if (cancelled) return;
+          setTrendData(trendsRes?.trends || []);
+          setForecasts([]);
+          setComparisonData(compareRes);
+          setAnomalies(null);
+          setRiskData(null);
+          return;
+        }
 
-        // Fetch forecasts
-        const forecastPromise = selectedMarketId
-          ? api.getForecast(selectedCropId, selectedMarketId, parseInt(forecastHorizon, 10))
-              .then((res) => res.forecasts || [])
-              .catch(() => [])
-          : Promise.resolve([]);
-
-        // Fetch comparison
-        const comparePromise = api.compareMarkets({
-          crop_id: selectedCropId,
-          origin_market_id: selectedMarketId || undefined,
-          quantity_quintals: 15.0,
-        }).catch(() => null);
-
-        // Fetch anomalies
-        const anomalyPromise = selectedMarketId
-          ? api.getPriceAnomalies(selectedCropId, selectedMarketId).catch(() => null)
-          : Promise.resolve(null);
-
-        const [trendsRes, forecastRes, compareRes, anomRes] = await Promise.all([
-          trendsPromise,
-          forecastPromise,
-          comparePromise,
-          anomalyPromise,
+        const [trendsRes, forecastRes, compareRes, anomRes, riskRes] = await Promise.all([
+          api.getPriceTrends({
+            crop_id: selectedCropId,
+            market_id: selectedMarketId,
+          }).catch(() => ({ trends: [] })),
+          api.getForecast(selectedCropId, selectedMarketId, parseInt(forecastHorizon, 10))
+            .then((res) => res.forecasts || [])
+            .catch(() => []),
+          api.compareMarkets({
+            crop_id: selectedCropId,
+            origin_market_id: selectedMarketId,
+            quantity_quintals: 15.0,
+          }).catch(() => null),
+          api.getPriceAnomalies(selectedCropId, selectedMarketId).catch(() => null),
+          api.getMarketRisk(selectedCropId, selectedMarketId).catch(() => null),
         ]);
 
-        setTrendData(trendsRes.trends || []);
+        if (cancelled) return;
+        setTrendData(trendsRes?.trends || []);
         setForecasts(forecastRes);
         setComparisonData(compareRes);
         setAnomalies(anomRes);
+        setRiskData(riskRes);
       } catch (err) {
-        console.error('Failed to load series data:', err);
+        if (!cancelled) {
+          console.error('Failed to load series data:', err);
+        }
       } finally {
-        setSeriesLoading(false);
+        if (!cancelled) {
+          setSeriesLoading(false);
+        }
       }
     }
     loadSeriesData();
-  }, [selectedCropId, selectedMarketId, forecastHorizon]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCropId, selectedMarketId, marketsCropId, forecastHorizon]);
 
   const selectedCrop = crops.find((c) => String(c.id) === String(selectedCropId));
   const selectedMarket = markets.find((m) => String(m.id) === String(selectedMarketId));
@@ -244,11 +288,15 @@ export default function Dashboard() {
               onChange={(e) => setSelectedMarketId(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 min-h-[44px]"
             >
-              {markets.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.district}, {m.state})
-                </option>
-              ))}
+              {markets.length === 0 ? (
+                <option value="">{t.common.emptyRecords}</option>
+              ) : (
+                markets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.district}, {m.state})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -274,7 +322,7 @@ export default function Dashboard() {
         <StatCard
           title={t.dashboard.stats.latestPrice}
           value={latestTrendPoint ? formatCurrency(latestTrendPoint.modal_price) : '—'}
-          subtitle={latestTrendPoint ? `${t.common.date}: ${formatDate(latestTrendPoint.observation_date)}` : t.common.emptyRecords}
+          subtitle={latestTrendPoint ? `${t.common.date}: ${formatDate(latestTrendPoint.date || latestTrendPoint.observation_date, language)}` : t.common.emptyRecords}
           badgeText={t.common.inrQuintal}
           icon={DollarSign}
           colorScheme="emerald"
@@ -299,10 +347,10 @@ export default function Dashboard() {
         />
 
         <StatCard
-          title={t.forecasts.horizon7}
+          title={forecastHorizon === '14' ? t.forecasts.horizon14 : t.forecasts.horizon7}
           value={forecasts.length > 0 ? formatCurrency(forecasts[forecasts.length - 1].predicted_modal_price) : '—'}
-          subtitle={forecasts.length > 0 ? `${t.forecasts.scheduleTable.date}: ${formatDate(forecasts[forecasts.length - 1].forecast_date)}` : t.forecasts.engineInfo}
-          badgeText="ML Active"
+          subtitle={forecasts.length > 0 ? `${t.forecasts.scheduleTable.date}: ${formatDate(forecasts[forecasts.length - 1].forecast_date, language)}` : t.common.emptyRecords}
+          badgeText={forecasts.length > 0 ? 'ML Active' : t.common.emptyRecords}
           icon={Sparkles}
           colorScheme="purple"
         />
@@ -314,6 +362,7 @@ export default function Dashboard() {
         forecastData={forecasts}
         cropName={selectedCrop ? selectedCrop.name : ''}
         marketName={selectedMarket ? selectedMarket.name : ''}
+        hasSelection={Boolean(selectedCropId)}
       />
 
       {/* 5. Inter-Mandi Decision Support & Spatial Opportunity Section */}
@@ -406,7 +455,7 @@ export default function Dashboard() {
             </div>
           ) : (
             <EmptyState
-              title={t.dashboard.recommendation.noOpportunity}
+              title={markets.length === 0 ? t.common.emptyRecords : t.dashboard.recommendation.noOpportunity}
               description={t.common.emptyDesc}
               icon={Scale}
             />
@@ -431,9 +480,9 @@ export default function Dashboard() {
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                 <span className="font-bold text-slate-800">{t.insights.riskCards.volatility}:</span>
                 <p className="text-slate-600">
-                  {comparisonData?.recommendations[0]?.volatility_label
-                    ? comparisonData.recommendations[0].volatility_label
-                    : language === 'hi' ? 'मध्यम सांख्यिकीय स्थिरता दर्ज की गई।' : 'Moderate observed historical stability.'}
+                  {riskData?.volatility_label
+                    ? riskData.volatility_label
+                    : t.common.emptyRecords}
                 </p>
               </div>
 

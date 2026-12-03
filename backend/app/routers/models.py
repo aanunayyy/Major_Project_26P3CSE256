@@ -13,7 +13,7 @@ router = APIRouter(prefix="/models", tags=["Models"])
 def get_model_metrics(
     crop_id: Optional[int] = Query(None, description="Filter metrics by crop ID"),
     market_id: Optional[int] = Query(None, description="Filter metrics by market ID"),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(100, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> List[ModelMetricResponse]:
     """
@@ -26,4 +26,5 @@ def get_model_metrics(
     if market_id:
         query = query.filter(ModelMetric.market_id == market_id)
 
-    return query.order_by(ModelMetric.trained_at.desc()).limit(limit).all()
+    clean_limit = limit if isinstance(limit, int) else 100
+    return query.order_by(ModelMetric.trained_at.desc()).limit(clean_limit).all()

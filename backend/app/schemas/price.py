@@ -37,6 +37,7 @@ class PriceTrendPoint(BaseModel):
     modal_price: float
     min_price: float
     max_price: float
+    arrival_qty_tonnes: Optional[float] = None
     crop_name: Optional[str] = None
     market_name: Optional[str] = None
     records_count: int = 1
@@ -49,4 +50,6 @@ class PriceTrendsResponse(BaseModel):
     market_name: Optional[str] = None
     unit: str = "INR/Quintal"
     total_data_points: int
+    arrivals_data_points: int = 0
+    has_arrival_data: bool = False
     trends: List[PriceTrendPoint]

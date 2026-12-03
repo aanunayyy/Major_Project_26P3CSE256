@@ -33,13 +33,22 @@ export default function CropPrices() {
 
   const [prices, setPrices] = useState([]);
   const [crops, setCrops] = useState([]);
-  const [markets, setMarkets] = useState([]);
+  const [varieties, setVarieties] = useState([]);
+  const [availableStates, setAvailableStates] = useState([]);
+  const [filteredMarketOptions, setFilteredMarketOptions] = useState([]);
+  const [latestObservationDate, setLatestObservationDate] = useState(null);
+
+  const [metadataLoaded, setMetadataLoaded] = useState(false);
+  const [filtersSyncedKey, setFiltersSyncedKey] = useState('');
+  const [optionsLoading, setOptionsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCrop, setSelectedCrop] = useState('');
+  const [selectedVariety, setSelectedVariety] = useState('');
   const [selectedState, setSelectedState] = useState('');
   const [selectedMarket, setSelectedMarket] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -53,18 +62,40 @@ export default function CropPrices() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(12);
 
+  // Debounce free-text search input for smooth backend querying
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // 1. Initial load: crops catalog, default states/markets, latest record date, and initial prices
   const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [cropsRes, marketsRes, pricesRes] = await Promise.all([
+      const [cropsRes, statesRes, marketsRes, pricesRes] = await Promise.all([
         api.getCrops(),
+        api.getStates(),
         api.getMarkets(),
-        api.getPrices({ limit: 1000 }),
+        api.getPrices({ sort_by: 'date', order: 'desc', limit: 1000 }),
       ]);
       setCrops(cropsRes || []);
-      setMarkets(marketsRes || []);
+      setAvailableStates(statesRes || []);
+      setFilteredMarketOptions(marketsRes || []);
       setPrices(pricesRes || []);
+      if (pricesRes && pricesRes.length > 0) {
+        let maxDate = pricesRes[0].observation_date;
+        for (let i = 1; i < pricesRes.length; i++) {
+          if (pricesRes[i].observation_date > maxDate) {
+            maxDate = pricesRes[i].observation_date;
+          }
+        }
+        setLatestObservationDate(maxDate);
+      }
+      setMetadataLoaded(true);
+      setFiltersSyncedKey(`${selectedCategory}|${selectedCrop}|${selectedVariety}|${selectedState}|${selectedMarket}`);
     } catch (err) {
       console.error('Failed to load crop prices:', err);
       setError(t.common.error);
@@ -77,33 +108,11 @@ export default function CropPrices() {
     loadData();
   }, []);
 
-  // Compute latest observation date dynamically from records
-  const latestObservationDate = useMemo(() => {
-    if (!prices || prices.length === 0) return null;
-    let maxDate = prices[0].observation_date;
-    for (let i = 1; i < prices.length; i++) {
-      if (prices[i].observation_date > maxDate) {
-        maxDate = prices[i].observation_date;
-      }
-    }
-    return maxDate;
-  }, [prices]);
-
-  // Distinct Indian states from markets and prices
-  const availableStates = useMemo(() => {
-    const statesSet = new Set();
-    markets.forEach((m) => m.state && statesSet.add(m.state.trim()));
-    prices.forEach((p) => p.market_state && statesSet.add(p.market_state.trim()));
-    return Array.from(statesSet).sort();
-  }, [markets, prices]);
-
-  // Mandis filtered by selected state
-  const filteredMarketOptions = useMemo(() => {
-    if (!selectedState) return markets;
-    return markets.filter(
-      (m) => m.state && m.state.trim().toLowerCase() === selectedState.trim().toLowerCase()
-    );
-  }, [markets, selectedState]);
+  // Crops available under the selected Category pill
+  const displayedCrops = useMemo(() => {
+    if (selectedCategory === 'All') return crops;
+    return crops.filter((c) => c.category === selectedCategory);
+  }, [crops, selectedCategory]);
 
   // Categories extracted from crops
   const categories = useMemo(() => {
@@ -111,29 +120,224 @@ export default function CropPrices() {
     return ['All', ...Array.from(cats).sort()];
   }, [crops]);
 
-  // Detected state matching one of the available states
+  // Detected state matching one of the currently available states
   const detectedStateMatch = useMemo(() => {
     if (!location?.region || !availableStates.length) return null;
     const userRegion = location.region.trim().toLowerCase();
     return availableStates.find((st) => st.toLowerCase() === userRegion) || null;
   }, [location, availableStates]);
 
+  // 2. Dynamic dependent filter cascade: Category -> Crop -> Variety -> State -> Mandi
+  useEffect(() => {
+    if (!metadataLoaded) return;
+    let cancelled = false;
+
+    async function syncDependentFilters() {
+      setOptionsLoading(true);
+      const catParam = selectedCategory !== 'All' ? selectedCategory : null;
+
+      try {
+        const [varsRes, statesRes] = await Promise.all([
+          selectedCrop ? api.getCropVarieties(selectedCrop) : Promise.resolve([]),
+          api.getStates(selectedCrop || null, selectedVariety || null, catParam),
+        ]);
+        if (cancelled) return;
+
+        const cleanVars = varsRes || [];
+        const cleanStates = statesRes || [];
+        setVarieties(cleanVars);
+        setAvailableStates(cleanStates);
+
+        const nextVariety = selectedVariety && cleanVars.includes(selectedVariety) ? selectedVariety : '';
+        if (nextVariety !== selectedVariety) {
+          setSelectedVariety(nextVariety);
+        }
+
+        const matchedState = selectedState
+          ? cleanStates.find((st) => st.toLowerCase() === selectedState.trim().toLowerCase()) || ''
+          : '';
+        if (matchedState !== selectedState) {
+          setSelectedState(matchedState);
+        }
+
+        const marketsRes = await api.getMarkets({
+          crop_id: selectedCrop || undefined,
+          variety: nextVariety || undefined,
+          state: matchedState || undefined,
+          category: catParam || undefined,
+        });
+        if (cancelled) return;
+
+        const cleanMarkets = marketsRes || [];
+        setFilteredMarketOptions(cleanMarkets);
+
+        const matchedMarket = selectedMarket && cleanMarkets.some((m) => String(m.id) === String(selectedMarket))
+          ? String(selectedMarket)
+          : '';
+        if (matchedMarket !== selectedMarket) {
+          setSelectedMarket(matchedMarket);
+        }
+
+        setFiltersSyncedKey(`${selectedCategory}|${selectedCrop}|${nextVariety}|${matchedState}|${matchedMarket}`);
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to sync dependent filters:', err);
+          setError(t.common.error);
+        }
+      } finally {
+        if (!cancelled) {
+          setOptionsLoading(false);
+        }
+      }
+    }
+
+    syncDependentFilters();
+    return () => {
+      cancelled = true;
+    };
+  }, [metadataLoaded, selectedCategory, selectedCrop, selectedVariety, selectedState]);
+
+  // 3. Backend price record retrieval using all selected filters
+  const currentFilterKey = `${selectedCategory}|${selectedCrop}|${selectedVariety}|${selectedState}|${selectedMarket}`;
+  const hasExplicitFilter = Boolean(
+    selectedCrop ||
+    selectedVariety ||
+    selectedState ||
+    selectedMarket ||
+    selectedCategory !== 'All' ||
+    startDate ||
+    endDate ||
+    debouncedSearch
+  );
+
+  const fetchFilteredPrices = async (searchOverride = null) => {
+    const activeSearch = searchOverride !== null ? searchOverride.trim() : debouncedSearch;
+    setLoading(true);
+    setError(null);
+    try {
+      const sortByParam = sortBy === 'priceDesc' || sortBy === 'priceAsc' ? 'price' : 'date';
+      const orderParam = sortBy === 'priceAsc' || sortBy === 'dateAsc' ? 'asc' : 'desc';
+      const res = await api.getPrices({
+        crop_id: selectedCrop || undefined,
+        market_id: selectedMarket || undefined,
+        variety: selectedVariety || undefined,
+        state: selectedState || undefined,
+        category: selectedCategory !== 'All' ? selectedCategory : undefined,
+        search: activeSearch || undefined,
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+        sort_by: sortByParam,
+        order: orderParam,
+        limit: hasExplicitFilter || activeSearch ? 2000 : 1000,
+      });
+      setPrices(res || []);
+    } catch (err) {
+      console.error('Failed to fetch filtered prices:', err);
+      setError(t.common.error);
+      setPrices([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!metadataLoaded || filtersSyncedKey !== currentFilterKey) return;
+    let cancelled = false;
+
+    async function runFetch() {
+      setLoading(true);
+      setError(null);
+      try {
+        const sortByParam = sortBy === 'priceDesc' || sortBy === 'priceAsc' ? 'price' : 'date';
+        const orderParam = sortBy === 'priceAsc' || sortBy === 'dateAsc' ? 'asc' : 'desc';
+        const res = await api.getPrices({
+          crop_id: selectedCrop || undefined,
+          market_id: selectedMarket || undefined,
+          variety: selectedVariety || undefined,
+          state: selectedState || undefined,
+          category: selectedCategory !== 'All' ? selectedCategory : undefined,
+          search: debouncedSearch || undefined,
+          start_date: startDate || undefined,
+          end_date: endDate || undefined,
+          sort_by: sortByParam,
+          order: orderParam,
+          limit: hasExplicitFilter ? 2000 : 1000,
+        });
+        if (!cancelled) {
+          setPrices(res || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to fetch filtered prices:', err);
+          setError(t.common.error);
+          setPrices([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    runFetch();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    metadataLoaded,
+    filtersSyncedKey,
+    currentFilterKey,
+    startDate,
+    endDate,
+    sortBy,
+    debouncedSearch,
+    hasExplicitFilter,
+  ]);
+
+  const handleCategorySelect = (cat) => {
+    setSelectedCategory(cat);
+    if (cat !== 'All' && selectedCrop) {
+      const cropObj = crops.find((c) => String(c.id) === String(selectedCrop));
+      if (cropObj && cropObj.category !== cat) {
+        setSelectedCrop('');
+        setSelectedVariety('');
+        setVarieties([]);
+        setSelectedState('');
+        setSelectedMarket('');
+      }
+    }
+  };
+
+  const handleCropChange = (newCropId) => {
+    setSelectedCrop(newCropId);
+    setSelectedVariety('');
+    setVarieties([]);
+    if (!newCropId) {
+      // Keep state if valid globally; effect will refresh all dependent lists
+      return;
+    }
+  };
+
   // Active filters count
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (searchQuery.trim()) count++;
     if (selectedCrop) count++;
+    if (selectedVariety) count++;
     if (selectedState) count++;
     if (selectedMarket) count++;
     if (selectedCategory !== 'All') count++;
     if (startDate) count++;
     if (endDate) count++;
     return count;
-  }, [searchQuery, selectedCrop, selectedState, selectedMarket, selectedCategory, startDate, endDate]);
+  }, [searchQuery, selectedCrop, selectedVariety, selectedState, selectedMarket, selectedCategory, startDate, endDate]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
+    setDebouncedSearch('');
     setSelectedCrop('');
+    setSelectedVariety('');
+    setVarieties([]);
     setSelectedState('');
     setSelectedMarket('');
     setSelectedCategory('All');
@@ -145,13 +349,17 @@ export default function CropPrices() {
   // Reset to page 1 whenever any filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedCrop, selectedState, selectedMarket, selectedCategory, startDate, endDate, sortBy]);
+  }, [searchQuery, selectedCrop, selectedVariety, selectedState, selectedMarket, selectedCategory, startDate, endDate, sortBy]);
 
-  // Filtered and Sorted Records
+  // Client-side sort / instant search refinement over backend-retrieved records
   const filteredPrices = useMemo(() => {
     return prices.filter((p) => {
       // Crop filter
       if (selectedCrop && String(p.crop_id) !== String(selectedCrop)) {
+        return false;
+      }
+      // Variety filter
+      if (selectedVariety && (p.variety || '').trim().toLowerCase() !== selectedVariety.trim().toLowerCase()) {
         return false;
       }
       // State filter
@@ -178,7 +386,7 @@ export default function CropPrices() {
       }
       // Search query
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = searchQuery.trim().toLowerCase();
         const matchCrop = p.crop_name?.toLowerCase().includes(q);
         const matchMarket = p.market_name?.toLowerCase().includes(q);
         const matchState = p.market_state?.toLowerCase().includes(q);
@@ -205,7 +413,7 @@ export default function CropPrices() {
           return new Date(b.observation_date) - new Date(a.observation_date);
       }
     });
-  }, [prices, crops, selectedCrop, selectedState, selectedMarket, selectedCategory, startDate, endDate, searchQuery, sortBy]);
+  }, [prices, crops, selectedCrop, selectedVariety, selectedState, selectedMarket, selectedCategory, startDate, endDate, searchQuery, sortBy]);
 
   // Pagination Calculations
   const totalRecords = filteredPrices.length;
@@ -249,7 +457,7 @@ export default function CropPrices() {
                     {t.cropPrices.lastUpdated}
                   </span>
                   <span className="font-bold text-slate-900">
-                    {formatDate(latestObservationDate)}
+                    {formatDate(latestObservationDate, language)}
                   </span>
                 </div>
               </div>
@@ -257,7 +465,7 @@ export default function CropPrices() {
 
             {/* Quick Refresh Button */}
             <button
-              onClick={loadData}
+              onClick={() => (metadataLoaded ? fetchFilteredPrices() : loadData())}
               disabled={loading}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-xs transition disabled:opacity-50 min-h-[44px]"
               title={t.common.refresh}
@@ -306,8 +514,21 @@ export default function CropPrices() {
       <div className="bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
         {/* Top Row: Search Input & Category Pills */}
         <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-4 top-3.5" />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setDebouncedSearch(searchQuery.trim());
+              fetchFilteredPrices(searchQuery);
+            }}
+            className="relative"
+          >
+            <button
+              type="submit"
+              aria-label={t.common.apply}
+              className="text-slate-400 hover:text-emerald-700 absolute left-3 top-2.5 p-1 transition"
+            >
+              <Search className="w-4 h-4" />
+            </button>
             <input
               type="text"
               placeholder={t.cropPrices.searchPlaceholder}
@@ -317,13 +538,17 @@ export default function CropPrices() {
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDebouncedSearch('');
+                }}
                 className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 p-1"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
-          </div>
+          </form>
 
           {/* Category Filter Pills */}
           {categories.length > 1 && (
@@ -335,7 +560,7 @@ export default function CropPrices() {
               {categories.map((cat) => (
                 <button
                   key={cat}
-                  onClick={() => setSelectedCategory(cat)}
+                  onClick={() => handleCategorySelect(cat)}
                   className={`px-3 py-1 rounded-xl text-xs font-bold transition min-h-[32px] ${
                     selectedCategory === cat
                       ? 'bg-emerald-800 text-white shadow-2xs'
@@ -349,8 +574,8 @@ export default function CropPrices() {
           )}
         </div>
 
-        {/* Dropdowns Row: State, Mandi, Crop, Date Range, Sort By */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 border-t border-slate-100">
+        {/* Dropdowns Row: State, Mandi, Crop, Variety, Date Range, Sort By */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 pt-2 border-t border-slate-100">
           {/* State Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
@@ -362,6 +587,7 @@ export default function CropPrices() {
                 setSelectedState(e.target.value);
                 setSelectedMarket(''); // Reset mandi selection when state changes
               }}
+              disabled={optionsLoading}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 min-h-[40px]"
             >
               <option value="">{t.cropPrices.allStates} ({availableStates.length})</option>
@@ -381,6 +607,7 @@ export default function CropPrices() {
             <select
               value={selectedMarket}
               onChange={(e) => setSelectedMarket(e.target.value)}
+              disabled={optionsLoading}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 min-h-[40px]"
             >
               <option value="">{t.cropPrices.allMandis} ({filteredMarketOptions.length})</option>
@@ -399,15 +626,43 @@ export default function CropPrices() {
             </label>
             <select
               value={selectedCrop}
-              onChange={(e) => setSelectedCrop(e.target.value)}
+              onChange={(e) => handleCropChange(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 min-h-[40px]"
             >
-              <option value="">{t.common.allCrops} ({crops.length})</option>
-              {crops.map((c) => (
+              <option value="">{t.common.allCrops} ({displayedCrops.length})</option>
+              {displayedCrops.map((c) => (
                 <option key={c.id} value={c.id}>
                   {getCropName(c.name)}
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Variety Selector (Populated dynamically from selected crop records) */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+              {t.cropPrices.varietyFilter}
+            </label>
+            <select
+              value={selectedVariety}
+              onChange={(e) => setSelectedVariety(e.target.value)}
+              disabled={!selectedCrop || optionsLoading}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 min-h-[40px] disabled:opacity-60"
+            >
+              {!selectedCrop ? (
+                <option value="">{t.cropPrices.selectCropFirst}</option>
+              ) : varieties.length === 0 ? (
+                <option value="">{t.cropPrices.noVarieties}</option>
+              ) : (
+                <>
+                  <option value="">{t.cropPrices.allVarieties} ({varieties.length})</option>
+                  {varieties.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
 
@@ -522,7 +777,7 @@ export default function CropPrices() {
             <span>{error}</span>
           </div>
           <button
-            onClick={loadData}
+            onClick={() => (metadataLoaded ? fetchFilteredPrices() : loadData())}
             className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition"
           >
             {t.common.refresh}

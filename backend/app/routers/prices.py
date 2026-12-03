@@ -25,6 +25,8 @@ def list_prices(
     market_id: Optional[int] = Query(None, description="Filter by market ID"),
     variety: Optional[str] = Query(None, description="Filter by crop variety"),
     state: Optional[str] = Query(None, description="Filter by state name"),
+    category: Optional[str] = Query(None, description="Filter by crop category"),
+    search: Optional[str] = Query(None, description="Search commodity, mandi, state, district, or variety"),
     start_date: Optional[date] = Query(None, description="Filter prices on or after YYYY-MM-DD"),
     end_date: Optional[date] = Query(None, description="Filter prices on or before YYYY-MM-DD"),
     sort_by: Optional[str] = Query("date", pattern="^(date|price)$", description="Sort by 'date' or 'price'"),
@@ -37,6 +39,8 @@ def list_prices(
     clean_market_id = market_id if isinstance(market_id, int) else None
     clean_variety = variety if isinstance(variety, str) else None
     clean_state = state if isinstance(state, str) else None
+    clean_category = category if isinstance(category, str) else None
+    clean_search = search if isinstance(search, str) else None
     clean_start_date = start_date if isinstance(start_date, date) else None
     clean_end_date = end_date if isinstance(end_date, date) else None
     clean_sort_by = sort_by if isinstance(sort_by, str) else "date"
@@ -49,6 +53,8 @@ def list_prices(
         market_id=clean_market_id,
         variety=clean_variety,
         state=clean_state,
+        category=clean_category,
+        search=clean_search,
         start_date=clean_start_date,
         end_date=clean_end_date,
         sort_by=clean_sort_by,
@@ -75,6 +81,7 @@ def get_price_trends(
         func.avg(PriceRecord.modal_price).label("avg_modal"),
         func.min(PriceRecord.min_price).label("min_p"),
         func.max(PriceRecord.max_price).label("max_p"),
+        func.sum(PriceRecord.arrival_qty_tonnes).label("total_arrivals"),
         func.count(PriceRecord.id).label("record_count"),
     )
 
@@ -111,13 +118,18 @@ def get_price_trends(
     results = query.all()
 
     points = []
-    for obs_date, avg_modal, min_p, max_p, count in results:
+    arrivals_data_points = 0
+    for obs_date, avg_modal, min_p, max_p, total_arrivals, count in results:
+        arrivals_val = round(float(total_arrivals), 2) if total_arrivals is not None else None
+        if arrivals_val is not None:
+            arrivals_data_points += 1
         points.append(
             PriceTrendPoint(
                 date=obs_date,
                 modal_price=round(float(avg_modal), 2),
                 min_price=round(float(min_p), 2),
                 max_price=round(float(max_p), 2),
+                arrival_qty_tonnes=arrivals_val,
                 crop_name=crop_name,
                 market_name=market_name,
                 records_count=count,
@@ -125,12 +137,14 @@ def get_price_trends(
         )
 
     return PriceTrendsResponse(
-        crop_id=crop_id,
+        crop_id=clean_crop_id,
         crop_name=crop_name,
-        market_id=market_id,
+        market_id=clean_market_id,
         market_name=market_name,
         unit="INR/Quintal",
         total_data_points=len(points),
+        arrivals_data_points=arrivals_data_points,
+        has_arrival_data=arrivals_data_points > 0,
         trends=points,
     )
 

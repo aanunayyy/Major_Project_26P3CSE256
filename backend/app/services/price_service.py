@@ -1,5 +1,6 @@
 from datetime import date
 from typing import List, Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.models.crop import Crop
 from app.models.market import Market
@@ -13,6 +14,8 @@ def get_prices(
     market_id: Optional[int] = None,
     variety: Optional[str] = None,
     state: Optional[str] = None,
+    category: Optional[str] = None,
+    search: Optional[str] = None,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     sort_by: Optional[str] = "date",
@@ -39,6 +42,20 @@ def get_prices(
         query = query.filter(PriceRecord.variety.ilike(variety.strip()))
     if state and state.strip() and state.strip().lower() != "all":
         query = query.filter(Market.state.ilike(f"%{state.strip()}%"))
+    if category and category.strip() and category.strip().lower() != "all":
+        query = query.filter(Crop.category.ilike(category.strip()))
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                Crop.name.ilike(term),
+                Crop.hindi_name.ilike(term),
+                Market.name.ilike(term),
+                Market.state.ilike(term),
+                Market.district.ilike(term),
+                PriceRecord.variety.ilike(term),
+            )
+        )
     if start_date:
         query = query.filter(PriceRecord.observation_date >= start_date)
     if end_date:
@@ -66,6 +83,7 @@ def get_prices(
                 modal_price=price_record.modal_price,
                 variety=price_record.variety,
                 grade=price_record.grade,
+                arrival_qty_tonnes=price_record.arrival_qty_tonnes,
                 price_unit=price_record.price_unit,
                 source=price_record.source,
                 created_at=price_record.created_at,
@@ -88,6 +106,7 @@ def create_price_record(db: Session, record_in: PriceRecordCreate) -> PriceRecor
         modal_price=record_in.modal_price,
         variety=record_in.variety,
         grade=record_in.grade,
+        arrival_qty_tonnes=record_in.arrival_qty_tonnes,
         price_unit=record_in.price_unit,
         source=record_in.source,
     )

@@ -36,37 +36,41 @@ export default function MarketInsights() {
 
   const [summary, setSummary] = useState(null);
   const [crops, setCrops] = useState([]);
+  const [varieties, setVarieties] = useState([]);
   const [markets, setMarkets] = useState([]);
   const [selectedCropId, setSelectedCropId] = useState('');
+  const [selectedVariety, setSelectedVariety] = useState('');
   const [selectedMarketId, setSelectedMarketId] = useState('');
+
+  const [metadataLoaded, setMetadataLoaded] = useState(false);
+  const [filtersSyncedKey, setFiltersSyncedKey] = useState('');
+  const [optionsLoading, setOptionsLoading] = useState(false);
 
   const [riskData, setRiskData] = useState(null);
   const [anomalyData, setAnomalyData] = useState(null);
+  const [riskError, setRiskError] = useState(null);
+  const [anomalyError, setAnomalyError] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [deepDiveLoading, setDeepDiveLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Load summary and initial crop/market list
+  // Load summary and initial crop list
   const loadInitialData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [sumData, cropsData, marketsData] = await Promise.all([
+      const [sumData, cropsData] = await Promise.all([
         api.getInsightsSummary(),
         api.getCrops(),
-        api.getMarkets(),
       ]);
       setSummary(sumData);
       setCrops(cropsData || []);
-      setMarkets(marketsData || []);
 
       if (cropsData && cropsData.length > 0 && !selectedCropId) {
         setSelectedCropId(String(cropsData[0].id));
       }
-      if (marketsData && marketsData.length > 0 && !selectedMarketId) {
-        setSelectedMarketId(String(marketsData[0].id));
-      }
+      setMetadataLoaded(true);
     } catch (err) {
       console.error('Failed to load insights summary:', err);
       setError(t.common.error);
@@ -79,40 +83,146 @@ export default function MarketInsights() {
     loadInitialData();
   }, []);
 
-  // Fetch Risk & Anomaly deep dive when crop or market changes
+  // Sync supported varieties & valid mandis whenever commodity or variety changes
   useEffect(() => {
-    if (!selectedCropId || !selectedMarketId) return;
+    if (!metadataLoaded || !selectedCropId) return;
+    let cancelled = false;
+
+    async function syncDependentFilters() {
+      setOptionsLoading(true);
+      try {
+        const varsRes = await api.getCropVarieties(selectedCropId).catch(() => []);
+        if (cancelled) return;
+        const cleanVars = varsRes || [];
+        setVarieties(cleanVars);
+
+        const nextVariety = selectedVariety && cleanVars.includes(selectedVariety) ? selectedVariety : '';
+        if (nextVariety !== selectedVariety) {
+          setSelectedVariety(nextVariety);
+        }
+
+        const mktsRes = await api.getMarkets({
+          crop_id: selectedCropId,
+          variety: nextVariety || undefined,
+        });
+        if (cancelled) return;
+        const cleanMarkets = mktsRes || [];
+        setMarkets(cleanMarkets);
+
+        const nextMarketId =
+          selectedMarketId && cleanMarkets.some((m) => String(m.id) === String(selectedMarketId))
+            ? String(selectedMarketId)
+            : cleanMarkets.length > 0
+            ? String(cleanMarkets[0].id)
+            : '';
+
+        if (nextMarketId !== selectedMarketId) {
+          setSelectedMarketId(nextMarketId);
+        }
+
+        setFiltersSyncedKey(`${selectedCropId}|${nextVariety}|${nextMarketId}`);
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load dependent market options:', err);
+          setMarkets([]);
+          setSelectedMarketId('');
+          setFiltersSyncedKey(`${selectedCropId}|${selectedVariety}|`);
+        }
+      } finally {
+        if (!cancelled) {
+          setOptionsLoading(false);
+        }
+      }
+    }
+
+    syncDependentFilters();
+    return () => {
+      cancelled = true;
+    };
+  }, [metadataLoaded, selectedCropId, selectedVariety]);
+
+  const currentFilterKey = `${selectedCropId}|${selectedVariety}|${selectedMarketId}`;
+
+  // Fetch Risk & Anomaly deep dive once crop, variety, and market filters are aligned
+  useEffect(() => {
+    if (!metadataLoaded || !selectedCropId || filtersSyncedKey !== currentFilterKey) return;
+
+    if (!selectedMarketId) {
+      setRiskData({ status: 'insufficient_data', observations_count: 0 });
+      setAnomalyData({ status: 'insufficient_baseline', total_records_analyzed: 0, anomalies_detected_count: 0, anomalies: [] });
+      setRiskError(null);
+      setAnomalyError(null);
+      return;
+    }
+
+    let cancelled = false;
 
     async function fetchDeepDive() {
       setDeepDiveLoading(true);
+      setRiskError(null);
+      setAnomalyError(null);
       try {
+        const activeVariety = selectedVariety || null;
         const [rData, aData] = await Promise.allSettled([
-          api.getMarketRisk(Number(selectedCropId), Number(selectedMarketId), 30),
-          api.getPriceAnomalies(Number(selectedCropId), Number(selectedMarketId), 21, 2.5),
+          api.getMarketRisk(Number(selectedCropId), Number(selectedMarketId), 30, activeVariety),
+          api.getPriceAnomalies(Number(selectedCropId), Number(selectedMarketId), 21, 2.5, activeVariety),
         ]);
+
+        if (cancelled) return;
 
         if (rData.status === 'fulfilled') {
           setRiskData(rData.value);
+          setRiskError(null);
         } else {
           console.warn('Risk data fetch unsuccessful:', rData.reason);
           setRiskData(null);
+          setRiskError(rData.reason?.message || t.insights.riskFetchError);
         }
 
         if (aData.status === 'fulfilled') {
           setAnomalyData(aData.value);
+          setAnomalyError(null);
         } else {
           console.warn('Anomaly data fetch unsuccessful:', aData.reason);
           setAnomalyData(null);
+          setAnomalyError(aData.reason?.message || t.insights.anomalyFetchError);
         }
       } catch (err) {
-        console.error('Deep dive fetch error:', err);
+        if (!cancelled) {
+          console.error('Deep dive fetch error:', err);
+          setRiskError(t.insights.riskFetchError);
+          setAnomalyError(t.insights.anomalyFetchError);
+        }
       } finally {
-        setDeepDiveLoading(false);
+        if (!cancelled) {
+          setDeepDiveLoading(false);
+        }
       }
     }
 
     fetchDeepDive();
-  }, [selectedCropId, selectedMarketId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [metadataLoaded, filtersSyncedKey, currentFilterKey]);
+
+  const handleCropChange = (newCropId) => {
+    setSelectedCropId(newCropId);
+    setSelectedVariety('');
+    setVarieties([]);
+    setRiskData(null);
+    setAnomalyData(null);
+    setRiskError(null);
+    setAnomalyError(null);
+  };
+
+  const handleVarietyChange = (newVariety) => {
+    setSelectedVariety(newVariety);
+    setRiskData(null);
+    setAnomalyData(null);
+    setRiskError(null);
+    setAnomalyError(null);
+  };
 
   // Derived safe metrics from riskData
   const rawRiskLevel = (riskData?.risk_level || (riskData?.coefficient_of_variation_pct != null
@@ -131,7 +241,7 @@ export default function MarketInsights() {
   const rawChange = riskData?.price_change_pct ?? riskData?.recent_7d_change_pct ?? null;
   const changeFormatted = rawChange != null
     ? `${rawChange > 0 ? '+' : ''}${Number(rawChange).toFixed(1)}`
-    : '0.0';
+    : '—';
 
   const cvFormatted = riskData?.coefficient_of_variation_pct != null
     ? Number(riskData.coefficient_of_variation_pct).toFixed(1)
@@ -229,7 +339,7 @@ export default function MarketInsights() {
             />
             <StatCard
               title={t.insights.stats.span}
-              value={`${formatDate(summary.earliest_date)} – ${formatDate(summary.latest_date)}`}
+              value={`${formatDate(summary.earliest_date, language)} – ${formatDate(summary.latest_date, language)}`}
               icon={Calendar}
               colorScheme="purple"
             />
@@ -256,7 +366,7 @@ export default function MarketInsights() {
                     {getCropName(summary.sample_highest_priced.crop)} at {summary.sample_highest_priced.market}
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
-                    {t.insights.extremes.observedOn} {formatDate(summary.sample_highest_priced.date)}
+                    {t.insights.extremes.observedOn} {formatDate(summary.sample_highest_priced.date, language)}
                   </div>
                 </div>
               ) : (
@@ -283,7 +393,7 @@ export default function MarketInsights() {
                     {getCropName(summary.sample_lowest_priced.crop)} at {summary.sample_lowest_priced.market}
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
-                    {t.insights.extremes.observedOn} {formatDate(summary.sample_lowest_priced.date)}
+                    {t.insights.extremes.observedOn} {formatDate(summary.sample_lowest_priced.date, language)}
                   </div>
                 </div>
               ) : (
@@ -309,7 +419,7 @@ export default function MarketInsights() {
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={selectedCropId}
-                  onChange={(e) => setSelectedCropId(e.target.value)}
+                  onChange={(e) => handleCropChange(e.target.value)}
                   className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 >
                   {crops.map((c) => (
@@ -318,13 +428,36 @@ export default function MarketInsights() {
                 </select>
 
                 <select
+                  value={selectedVariety}
+                  onChange={(e) => handleVarietyChange(e.target.value)}
+                  disabled={!selectedCropId || optionsLoading}
+                  className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 disabled:opacity-60"
+                >
+                  {varieties.length === 0 ? (
+                    <option value="">{t.cropPrices.noVarieties}</option>
+                  ) : (
+                    <>
+                      <option value="">{t.cropPrices.allVarieties} ({varieties.length})</option>
+                      {varieties.map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                    </>
+                  )}
+                </select>
+
+                <select
                   value={selectedMarketId}
                   onChange={(e) => setSelectedMarketId(e.target.value)}
-                  className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  disabled={optionsLoading}
+                  className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 disabled:opacity-60"
                 >
-                  {markets.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name} ({m.state})</option>
-                  ))}
+                  {markets.length === 0 ? (
+                    <option value="">{t.common.emptyRecords}</option>
+                  ) : (
+                    markets.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name} ({m.state})</option>
+                    ))
+                  )}
                 </select>
               </div>
             </div>
@@ -335,6 +468,11 @@ export default function MarketInsights() {
                 {[1, 2, 3, 4].map((i) => (
                   <div key={i} className="h-28 bg-slate-100 rounded-2xl" />
                 ))}
+              </div>
+            ) : riskError ? (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-center gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{riskError}</span>
               </div>
             ) : riskData && riskData.status !== 'insufficient_data' ? (
               <div className="space-y-4">
@@ -454,6 +592,16 @@ export default function MarketInsights() {
 
               {deepDiveLoading ? (
                 <div className="h-40 bg-slate-100 rounded-2xl animate-pulse" />
+              ) : anomalyError ? (
+                <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{anomalyError}</span>
+                </div>
+              ) : anomalyData?.status === 'insufficient_baseline' ? (
+                <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl text-xs text-amber-900 flex items-center gap-2">
+                  <Info className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>{t.insights.insufficientAnomalies}</span>
+                </div>
               ) : anomalyList.length > 0 ? (
                 <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
                   <div className="overflow-x-auto">
@@ -477,7 +625,7 @@ export default function MarketInsights() {
 
                           return (
                             <tr key={i} className="hover:bg-slate-50/80 transition">
-                              <td className="px-4 py-3 font-bold text-slate-900">{formatDate(a.observation_date)}</td>
+                              <td className="px-4 py-3 font-bold text-slate-900">{formatDate(a.observation_date, language)}</td>
                               <td className="px-4 py-3 font-extrabold text-slate-900">{formatCurrency(obsPrice)}</td>
                               <td className="px-4 py-3 text-slate-500">{formatCurrency(medPrice)}</td>
                               <td className="px-4 py-3 font-mono font-bold text-slate-700">{zSc}σ</td>

@@ -27,6 +27,7 @@ class ModelTrainRequest(BaseModel):
     market_name: Optional[str] = None
     crop_id: Optional[int] = None
     market_id: Optional[int] = None
+    variety: Optional[str] = None
     horizon_days: int = 7
     model_type: str = "hist_gradient_boosting"  # "hist_gradient_boosting", "random_forest"
 

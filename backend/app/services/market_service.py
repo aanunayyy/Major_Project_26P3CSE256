@@ -1,5 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.orm import Session
+from app.models.crop import Crop
 from app.models.market import Market
 from app.models.price import PriceRecord
 from app.schemas.market import MarketCreate
@@ -10,20 +11,26 @@ def get_all_markets(
     state: Optional[str] = None,
     crop_id: Optional[int] = None,
     variety: Optional[str] = None,
+    category: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
 ) -> List[Market]:
     """
-    Retrieve agricultural markets, optionally filtered by state, crop availability, and variety.
+    Retrieve agricultural markets, optionally filtered by state, crop availability, variety, and crop category.
     """
     query = db.query(Market)
 
-    if crop_id is not None or (variety and variety.strip()):
+    has_variety = bool(variety and variety.strip() and variety.strip().lower() != "all")
+    has_category = bool(category and category.strip() and category.strip().lower() != "all")
+
+    if crop_id is not None or has_variety or has_category:
         query = query.join(PriceRecord, PriceRecord.market_id == Market.id)
         if crop_id is not None:
             query = query.filter(PriceRecord.crop_id == crop_id)
-        if variety and variety.strip():
+        if has_variety:
             query = query.filter(PriceRecord.variety.ilike(variety.strip()))
+        if has_category:
+            query = query.join(Crop, PriceRecord.crop_id == Crop.id).filter(Crop.category.ilike(category.strip()))
         query = query.distinct()
 
     if isinstance(state, str) and state.strip() and state.strip().lower() != "all":
@@ -36,16 +43,22 @@ def get_all_states(
     db: Session,
     crop_id: Optional[int] = None,
     variety: Optional[str] = None,
+    category: Optional[str] = None,
 ) -> List[str]:
-    """Retrieve distinct states where markets operate, optionally filtered by crop and variety."""
+    """Retrieve distinct states where markets operate, optionally filtered by crop, variety, and category."""
     query = db.query(Market.state)
 
-    if crop_id is not None or (variety and variety.strip()):
+    has_variety = bool(variety and variety.strip() and variety.strip().lower() != "all")
+    has_category = bool(category and category.strip() and category.strip().lower() != "all")
+
+    if crop_id is not None or has_variety or has_category:
         query = query.join(PriceRecord, PriceRecord.market_id == Market.id)
         if crop_id is not None:
             query = query.filter(PriceRecord.crop_id == crop_id)
-        if variety and variety.strip():
+        if has_variety:
             query = query.filter(PriceRecord.variety.ilike(variety.strip()))
+        if has_category:
+            query = query.join(Crop, PriceRecord.crop_id == Crop.id).filter(Crop.category.ilike(category.strip()))
 
     results = query.distinct().order_by(Market.state.asc()).all()
     return [r[0] for r in results if r[0]]
